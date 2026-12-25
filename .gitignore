@@ -1,0 +1,9 @@
+# MEgine runtime / editor cache
+Library/
+.mengine/
+**/Library/
+**/.mengine/
+*.log
+tmp/
+.DS_Store
+Thumbs.db
