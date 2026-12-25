@@ -1,0 +1,14 @@
+(schema_version: 1, maps: [
+    (name: "Gameplay", default_enabled: true, actions: [
+        (name: "MoveForward", bindings: ((trigger: Key(W)), (trigger: Unbound))),
+        (name: "MoveBack", bindings: ((trigger: Key(S)), (trigger: Unbound))),
+        (name: "MoveLeft", bindings: ((trigger: Key(A)), (trigger: Unbound))),
+        (name: "MoveRight", bindings: ((trigger: Key(D)), (trigger: Unbound))),
+        (name: "Jump", bindings: ((trigger: Key(Space)), (trigger: Unbound))),
+        (name: "Aim", bindings: ((trigger: Mouse(Right)), (trigger: Key(ShiftLeft)))),
+        (name: "PrimaryFire", bindings: ((trigger: Mouse(Left)), (trigger: Key(F)))),
+        (name: "OrbitLeft", bindings: ((trigger: Key(Q)), (trigger: Key(ArrowLeft)))),
+        (name: "OrbitRight", bindings: ((trigger: Key(E)), (trigger: Key(ArrowRight)))),
+        (name: "Reset", bindings: ((trigger: Key(R)), (trigger: Unbound))),
+    ]),
+])

@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "flat_emitter_orange_dull",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.0,
+  "base_color": [
+    0.4366,
+    0.234,
+    0.0361,
+    1.0
+  ],
+  "metallic": 0.5,
+  "roughness": 0.5427,
+  "emissive": [
+    1.0,
+    0.702,
+    0.0
+  ],
+  "emissive_strength": 0.17,
+  "double_sided": false,
+  "base_color_texture": "",
+  "normal_texture": "",
+  "normal_scale": 1.0,
+  "metallic_roughness_texture": "",
+  "emissive_texture": ""
+}

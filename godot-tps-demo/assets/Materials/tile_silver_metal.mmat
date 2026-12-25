@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "tile_silver_metal",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.0,
+  "base_color": [
+    0.2151,
+    0.2165,
+    0.2396,
+    1.0
+  ],
+  "metallic": 0.5,
+  "roughness": 0.0961,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissive_strength": 1.0,
+  "double_sided": false,
+  "base_color_texture": "",
+  "normal_texture": "",
+  "normal_scale": 1.0,
+  "metallic_roughness_texture": "",
+  "emissive_texture": ""
+}

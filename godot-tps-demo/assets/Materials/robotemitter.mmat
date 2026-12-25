@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "robotemitter",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.0,
+  "base_color": [
+    0.1961,
+    0.3882,
+    0.6392,
+    1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.0961,
+  "emissive": [
+    0.3067,
+    0.6074,
+    1.0
+  ],
+  "emissive_strength": 2.5569,
+  "double_sided": false,
+  "base_color_texture": "",
+  "normal_texture": "",
+  "normal_scale": 1.0,
+  "metallic_roughness_texture": "",
+  "emissive_texture": ""
+}

@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "tile_simple_floor",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.0,
+  "base_color": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "metallic": 0.65,
+  "roughness": 1.0,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissive_strength": 1.0,
+  "double_sided": false,
+  "base_color_texture": "Assets/Textures/tile_simple_floor_albedo.png",
+  "normal_texture": "Assets/Textures/tile_simple_floor_normal.png",
+  "normal_scale": 1.0,
+  "metallic_roughness_texture": "Assets/Textures/tile_simple_floor_orm.png",
+  "emissive_texture": ""
+}

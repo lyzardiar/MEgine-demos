@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "tile_tech_panels_color",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.0,
+  "base_color": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "metallic": 0.65,
+  "roughness": 1.0,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissive_strength": 1.0,
+  "double_sided": false,
+  "base_color_texture": "Assets/Textures/tile_tech_panels_color_albedo.png",
+  "normal_texture": "Assets/Textures/tile_tech_panels_normal.png",
+  "normal_scale": 1.0,
+  "metallic_roughness_texture": "Assets/Textures/tile_tech_panels_color_orm.png",
+  "emissive_texture": ""
+}
