@@ -1,0 +1,27 @@
+{
+  "version": 10,
+  "name": "PineTree_Bark",
+  "shader": "pbr",
+  "surface": "opaque",
+  "alpha_cutoff": 0.45,
+  "base_color": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.9,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissive_strength": 1.0,
+  "double_sided": true,
+  "base_color_texture": "Assets/Textures/PineTree_Bark.png",
+  "normal_texture": "Assets/Textures/PineTree_Bark_Normal.png",
+  "normal_scale": 0.85,
+  "metallic_roughness_texture": "",
+  "emissive_texture": ""
+}
