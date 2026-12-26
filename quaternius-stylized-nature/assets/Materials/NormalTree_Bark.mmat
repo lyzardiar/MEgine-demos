@@ -11,7 +11,7 @@
     1.0
   ],
   "metallic": 0.0,
-  "roughness": 0.9,
+  "roughness": 0.88,
   "emissive": [
     0.0,
     0.0,
@@ -21,7 +21,7 @@
   "double_sided": true,
   "base_color_texture": "Assets/Textures/NormalTree_Bark.png",
   "normal_texture": "Assets/Textures/NormalTree_Bark_Normal.png",
-  "normal_scale": 0.85,
+  "normal_scale": 0.9,
   "metallic_roughness_texture": "",
   "emissive_texture": ""
 }

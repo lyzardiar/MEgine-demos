@@ -5,13 +5,13 @@
   "surface": "opaque",
   "alpha_cutoff": 0.45,
   "base_color": [
-    1.0,
-    1.0,
-    1.0,
+    0.8,
+    0.88,
+    0.7,
     1.0
   ],
   "metallic": 0.0,
-  "roughness": 0.92,
+  "roughness": 0.9,
   "emissive": [
     0.0,
     0.0,
@@ -21,7 +21,7 @@
   "double_sided": false,
   "base_color_texture": "Assets/Textures/Ground_Meadow.png",
   "normal_texture": "Assets/Textures/Ground_Meadow_Normal.png",
-  "normal_scale": 0.75,
+  "normal_scale": 0.6,
   "metallic_roughness_texture": "",
   "emissive_texture": ""
 }

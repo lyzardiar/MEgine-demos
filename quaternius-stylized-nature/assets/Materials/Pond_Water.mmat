@@ -5,13 +5,13 @@
   "surface": "transparent",
   "alpha_cutoff": 0.45,
   "base_color": [
-    0.1,
-    0.44,
-    0.58,
-    0.74
+    0.02,
+    0.22,
+    0.34,
+    0.48
   ],
-  "metallic": 0.1,
-  "roughness": 0.05,
+  "metallic": 0.0,
+  "roughness": 0.04,
   "emissive": [
     0.0,
     0.0,
@@ -20,8 +20,8 @@
   "emissive_strength": 1.0,
   "double_sided": true,
   "base_color_texture": "",
-  "normal_texture": "",
-  "normal_scale": 1.0,
+  "normal_texture": "Assets/Textures/Pond_Water_Normal.png",
+  "normal_scale": 0.24,
   "metallic_roughness_texture": "",
   "emissive_texture": ""
 }

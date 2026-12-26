@@ -2,16 +2,16 @@
   "version": 10,
   "name": "Grass",
   "shader": "pbr",
-  "surface": "opaque",
-  "alpha_cutoff": 0.45,
+  "surface": "mask",
+  "alpha_cutoff": 0.1,
   "base_color": [
-    1.0,
-    1.0,
-    1.0,
+    0.82,
+    0.94,
+    0.68,
     1.0
   ],
   "metallic": 0.0,
-  "roughness": 0.74,
+  "roughness": 0.64,
   "emissive": [
     0.0,
     0.0,
