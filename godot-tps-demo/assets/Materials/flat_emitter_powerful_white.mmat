@@ -10,14 +10,14 @@
     0.8,
     1.0
   ],
-  "metallic": 0.5,
+  "metallic": 0.0,
   "roughness": 0.5427,
   "emissive": [
     1.0,
     0.9153,
     0.7884
   ],
-  "emissive_strength": 2.9647,
+  "emissive_strength": 2.4,
   "double_sided": false,
   "base_color_texture": "",
   "normal_texture": "",

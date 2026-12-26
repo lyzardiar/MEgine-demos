@@ -3,14 +3,14 @@
   "name": "container4",
   "shader": "pbr",
   "surface": "cutout",
-  "alpha_cutoff": 0.98,
+  "alpha_cutoff": 0.48,
   "base_color": [
     1.0,
     1.0,
     1.0,
     1.0
   ],
-  "metallic": 0.65,
+  "metallic": 0.9,
   "roughness": 1.0,
   "emissive": [
     0.0,

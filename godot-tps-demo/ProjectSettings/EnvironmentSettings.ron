@@ -1,0 +1,14 @@
+(
+    hdr_texture: Some("assets/Textures/experiment.hdr"),
+    ambient_intensity: 0.98,
+    ibl_intensity: 1.42,
+    exposure_ev: 0.16,
+    bloom_enabled: true,
+    bloom_intensity: 0.32,
+    bloom_threshold: 0.98,
+    ssao_enabled: true,
+    ssao_radius: 0.48,
+    fog_enabled: true,
+    fog_color: (0.055, 0.105, 0.175),
+    fog_density: 0.0052,
+)

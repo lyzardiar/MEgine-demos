@@ -12,15 +12,15 @@
         "components": {
           "Transform": {
             "position": [
-              31.0,
-              2.0,
-              58.3
+              24.0,
+              2.5,
+              24.0
             ],
             "rotation": [
-              -0.033006014202507095,
-              0.2417905772387059,
-              0.00822963772701965,
-              0.969732021152194
+              0.0,
+              0.38268343,
+              0.0,
+              0.92387953
             ],
             "scale": [
               1.0,
@@ -64,7 +64,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/core_plasma.glb",
-            "material": "Assets/Materials/flat_emitter_orange.mmat",
+            "material": "Assets/Materials/core_plasma.mmat",
             "cast_shadows": false,
             "receive_shadows": false
           }
@@ -97,12 +97,12 @@
           },
           "DirectionalLight": {
             "color": [
-              0.82,
+              0.76,
               0.88,
-              0.98,
+              1.0,
               1.0
             ],
-            "intensity": 2.2,
+            "intensity": 2.3,
             "cast_shadows": true
           }
         }
@@ -134,21 +134,21 @@
           },
           "EnvironmentLight": {
             "texture": "Assets/Textures/experiment.hdr",
-            "diffuse_intensity": 0.55,
-            "specular_intensity": 0.85,
-            "exposure": 0.35,
-            "ambient_intensity": 0.38,
-            "ibl_intensity": 0.85,
-            "bloom_intensity": 0.22,
-            "bloom_threshold": 1.15,
-            "ssao_radius": 0.55,
+            "diffuse_intensity": 0.72,
+            "specular_intensity": 1.2,
+            "exposure": 0.2,
+            "ambient_intensity": 1.02,
+            "ibl_intensity": 1.42,
+            "bloom_intensity": 0.34,
+            "bloom_threshold": 0.95,
+            "ssao_radius": 0.46,
             "fog_color": [
-              0.4,
-              0.25,
-              0.1,
+              0.055,
+              0.105,
+              0.175,
               1.0
             ],
-            "fog_density": 0.002
+            "fog_density": 0.0052
           }
         }
       },
@@ -180,12 +180,12 @@
           "PointLight": {
             "color": [
               1.0,
-              0.34,
-              0.14,
+              0.4,
+              0.12,
               1.0
             ],
-            "intensity": 85.0,
-            "range": 60.0
+            "intensity": 125.0,
+            "range": 68.0
           }
         }
       },
@@ -216,13 +216,13 @@
           },
           "PointLight": {
             "color": [
-              0.95,
+              1.0,
               0.92,
-              0.88,
+              0.8,
               1.0
             ],
-            "intensity": 22.0,
-            "range": 36.0
+            "intensity": 26.0,
+            "range": 40.0
           }
         }
       },
@@ -253,13 +253,13 @@
           },
           "PointLight": {
             "color": [
-              0.95,
+              1.0,
               0.92,
-              0.88,
+              0.8,
               1.0
             ],
-            "intensity": 22.0,
-            "range": 36.0
+            "intensity": 26.0,
+            "range": 40.0
           }
         }
       },
@@ -290,13 +290,13 @@
           },
           "PointLight": {
             "color": [
-              0.95,
+              1.0,
               0.92,
-              0.88,
+              0.8,
               1.0
             ],
-            "intensity": 22.0,
-            "range": 36.0
+            "intensity": 26.0,
+            "range": 40.0
           }
         }
       },
@@ -327,13 +327,13 @@
           },
           "PointLight": {
             "color": [
-              0.95,
+              1.0,
               0.92,
-              0.88,
+              0.8,
               1.0
             ],
-            "intensity": 22.0,
-            "range": 36.0
+            "intensity": 26.0,
+            "range": 40.0
           }
         }
       },
@@ -364,13 +364,13 @@
           },
           "PointLight": {
             "color": [
-              0.95,
+              1.0,
               0.92,
-              0.88,
+              0.8,
               1.0
             ],
-            "intensity": 22.0,
-            "range": 36.0
+            "intensity": 26.0,
+            "range": 40.0
           }
         }
       },
@@ -11889,7 +11889,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_00.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -13209,7 +13209,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_01.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -36210,7 +36210,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_00.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -36573,7 +36573,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_00.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -38454,7 +38454,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_01.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -38751,7 +38751,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_01.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -43404,7 +43404,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/structure_default_02.glb",
-            "material": "Assets/Materials/evilrobo.mmat",
+            "material": "Assets/Materials/tile_default_metal.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -94458,6 +94458,80 @@
             "material": "Assets/Materials/evilrobo.mmat",
             "cast_shadows": true,
             "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 2862,
+        "name": "ReactorCyanCoreGlow",
+        "parent": null,
+        "siblingIndex": 2861,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              0.0,
+              5.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "PointLight": {
+            "color": [
+              0.14,
+              0.88,
+              1.0,
+              1.0
+            ],
+            "intensity": 105.0,
+            "range": 58.0
+          }
+        }
+      },
+      {
+        "entity": 2863,
+        "name": "ShowcaseWalkwayKey",
+        "parent": null,
+        "siblingIndex": 2862,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              19.76,
+              5.7,
+              19.76
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "PointLight": {
+            "color": [
+              1.0,
+              0.9,
+              0.76,
+              1.0
+            ],
+            "intensity": 48.0,
+            "range": 36.0
           }
         }
       }
