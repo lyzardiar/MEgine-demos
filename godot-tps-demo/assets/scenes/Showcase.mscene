@@ -134,12 +134,12 @@
           },
           "EnvironmentLight": {
             "texture": "Assets/Textures/experiment.hdr",
-            "diffuse_intensity": 0.72,
-            "specular_intensity": 1.2,
-            "exposure": 0.2,
-            "ambient_intensity": 1.02,
-            "ibl_intensity": 1.42,
-            "bloom_intensity": 0.34,
+            "diffuse_intensity": 0.95,
+            "specular_intensity": 1.45,
+            "exposure": 0.38,
+            "ambient_intensity": 1.5,
+            "ibl_intensity": 1.98,
+            "bloom_intensity": 0.32,
             "bloom_threshold": 0.95,
             "ssao_radius": 0.46,
             "fog_color": [

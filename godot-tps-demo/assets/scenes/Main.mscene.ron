@@ -28,7 +28,7 @@
          audio_source: Some((clip: BuiltIn("beep"), bus: Sfx, volume: 0.7, pitch: 0.7, looping: false, play_on_awake: false, spatial: false)),
         ),
         (stable_id: 8, name: "MainCamera", tag: "MainCamera", parent_id: None, sibling_index: 8, translation: (66.73517, 1.05948, 81.28285), rotation: (-0.04888, 0.2082, 0.01042, 0.97681), scale: (1.0, 1.0, 1.0),
-         camera: Some((fov_y_degrees: 65.0, near: 0.1, far: 320.0, clear_color: (0.045, 0.055, 0.085, 1.0), active: true)),
+         camera: Some((fov_y_degrees: 65.0, near: 0.1, far: 320.0, clear_color: (0.0, 0.0, 0.0, 0.0), active: true)),
         ),
         (stable_id: 9, name: "SkyFillLight", tag: "light", parent_id: None, sibling_index: 9, translation: (0.0, 50.0, 0.0), rotation: (-0.33654, -0.27658, -0.1041, 0.8941), scale: (1.0, 1.0, 1.0),
          dir_light: Some((color: (0.76, 0.88, 1.0), intensity: 2.3, cast_shadows: true)),
