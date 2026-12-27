@@ -20,6 +20,8 @@ Start the editor with `--play` or press **Play** in the toolbar, then click the 
 - **Jump**: `Space`
 - **Reset Player & Robots**: `R`
 
+Run `node demos/godot-tps-demo/test-player-motion.mjs` from the MEgine root to check all 11 animation states, scene bindings, clip data and movement directions without opening the editor.
+
 ## Submodule Usage (from MEgine)
 
 ```powershell
