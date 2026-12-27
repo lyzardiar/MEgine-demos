@@ -101,6 +101,7 @@
           },
           "EnvironmentLight": {
             "texture": "Assets/Textures/sky_puresky_1k.hdr",
+            "background_intensity": 1.2,
             "diffuse_intensity": 0.45,
             "specular_intensity": 0.78,
             "exposure": -0.12,
@@ -110,12 +111,12 @@
             "bloom_threshold": 1.55,
             "ssao_radius": 0.4,
             "fog_color": [
-              0.54,
-              0.72,
-              0.9,
+              0.48,
+              0.75,
+              0.84,
               1.0
             ],
-            "fog_density": 0.0036
+            "fog_density": 0.012
           }
         }
       },
