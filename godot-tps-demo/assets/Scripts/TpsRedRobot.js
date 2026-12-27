@@ -87,7 +87,8 @@ export default {
       return;
     }
 
-    if (st.pendingHitRobot === ctx.entity) {
+    const hit = st.pendingHitRobot;
+    if (hit && hit.lo === ctx.entity.lo && hit.hi === ctx.entity.hi) {
       st.pendingHitRobot = null;
       this.hp -= 1;
       if (this.sparksId) ctx.playParticles3D(this.sparksId);

@@ -115,7 +115,7 @@ export default {
         ctx.playParticles3D(this.impactFxId);
       }
       const st = globalThis.__tpsState;
-      if (st && st.robotIds.includes(hit.entity)) {
+      if (st && hit.entity && st.robotIds.some(id => id && id.lo === hit.entity.lo && id.hi === hit.entity.hi)) {
         st.pendingHitRobot = hit.entity;
         st.hitMarker = 0.25;
         if (this.sfxHitId) ctx.audio.playOneShot2D(this.sfxHitId, 0.7);
@@ -167,7 +167,7 @@ export default {
     if (ctx.input.isActionPressed("Gameplay/MoveRight") || down("D")) ix += 1;
     const mag = Math.hypot(ix, iz);
     let moving = false;
-    if (mag > 0.001) {
+    if (mag > 0.001 && d > 0) {
       ix /= mag;
       iz /= mag;
       const moveSpeed = 6.5;
