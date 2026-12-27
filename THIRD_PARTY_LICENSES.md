@@ -14,5 +14,6 @@ This repository packages open-licensed 3D demo assets adapted for MEgine.
 - **Source:** https://github.com/godotengine/tps-demo
 - **3D Assets & Textures:** Copyright (c) 2018 Juan Linietsky, Fernando Miguel Calabró — Creative Commons Attribution 3.0 Unported (**CC-BY 3.0**), https://creativecommons.org/licenses/by/3.0/legalcode.
   - Original Substance Painter materials used to create the scene were provided by GameTextures.com.
+  - For the MEgine port, `player.glb`'s locomotion and airborne clips were adapted for in-place playback.
 - **Music:** Copyright (c) 2018 Christian Fernando Perucchi — Creative Commons Attribution 3.0 Unported (**CC-BY 3.0**), https://creativecommons.org/licenses/by/3.0/legalcode.
 - **Original Scripts / Gameplay Reference:** Copyright (c) 2018-2021 Juan Linietsky, Godot Engine contributors — **MIT License**.

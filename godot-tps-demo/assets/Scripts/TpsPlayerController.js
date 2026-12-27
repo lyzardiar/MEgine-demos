@@ -1,4 +1,7 @@
 // Godot TPS Demo - Player Controller (MEgine QuickJS BehaviourModule)
+// Motion values match the PlayerModel Animator in Main.mscene.ron.
+const Motion = { Idle: 0, Run: 1, StrafeForward: 2, StrafeBack: 3, StrafeLeft: 4, StrafeRight: 5, JumpRise: 6, Fall: 7, AimCenter: 8, AimUp: 9, AimDown: 10 };
+
 export default {
   onAwake(ctx) {
     this.spawnPos = [64.82, -1.20, 78.76];
@@ -24,6 +27,8 @@ export default {
       });
     }
 
+    this.modelId = ctx.findEntityByName("PlayerModel");
+    this.motion = Motion.Idle;
     this.camId = ctx.findEntityByName("MainCamera");
     this.camPos = [64.82, 0.75, 81.86];
     this.muzzleLightId = ctx.findEntityByName("MuzzleFlashLight");
@@ -66,6 +71,26 @@ export default {
       globalThis.__tpsState.resetSeq += 1;
     }
     ctx.setPosition(ctx.entity, this.pos);
+    this.setMotion(ctx, Motion.Idle);
+  },
+
+  setMotion(ctx, motion) {
+    if (!this.modelId || this.motion === motion) return;
+    ctx.setAnimatorInt(this.modelId, "Motion", motion);
+    this.motion = motion;
+  },
+
+  pickMotion(moving, ix, iz, aiming) {
+    if (!this.grounded) return this.velY > 0 ? Motion.JumpRise : Motion.Fall;
+    if (moving) {
+      if (Math.abs(ix) > Math.abs(iz)) return ix < 0 ? Motion.StrafeLeft : Motion.StrafeRight;
+      if (iz < 0) return Motion.StrafeBack;
+      return aiming ? Motion.StrafeForward : Motion.Run;
+    }
+    if (!aiming) return Motion.Idle;
+    if (this.pitch > 0.24) return Motion.AimUp;
+    if (this.pitch < -0.24) return Motion.AimDown;
+    return Motion.AimCenter;
   },
 
   quatFromYawPitch(yaw, pitch) {
@@ -141,6 +166,7 @@ export default {
     if (ctx.input.isActionPressed("Gameplay/MoveLeft") || down("A")) ix -= 1;
     if (ctx.input.isActionPressed("Gameplay/MoveRight") || down("D")) ix += 1;
     const mag = Math.hypot(ix, iz);
+    let moving = false;
     if (mag > 0.001) {
       ix /= mag;
       iz /= mag;
@@ -152,6 +178,7 @@ export default {
       if (!wallRay) {
         this.pos[0] += dx;
         this.pos[2] += dz;
+        moving = dx !== 0 || dz !== 0;
       }
     }
 
@@ -159,17 +186,14 @@ export default {
     const groundHit = ctx.raycast3D([this.pos[0], this.pos[1] + 1.0, this.pos[2]], [0, -1, 0], 1.6, { excludeSelf: true });
     if ((ctx.input.wasActionJustPressed("Gameplay/Jump") || down("Space")) && this.grounded) {
       this.velY = 5.0;
-      this.grounded = false;
       if (this.sfxJumpId) ctx.audio.playOneShot2D(this.sfxJumpId, 0.55);
     }
     this.velY -= 9.8 * d;
     this.pos[1] += this.velY * d;
-    if (groundHit && this.velY <= 0 && this.pos[1] <= groundHit.point[1]) {
+    this.grounded = !!groundHit && this.velY <= 0 && this.pos[1] <= groundHit.point[1];
+    if (this.grounded) {
       this.pos[1] = groundHit.point[1];
       this.velY = 0;
-      this.grounded = true;
-    } else if (!groundHit) {
-      this.grounded = false;
     }
     if (this.pos[1] < -25.0) {
       this.reset(ctx);
@@ -187,6 +211,7 @@ export default {
     if ((ctx.input.isActionPressed("Gameplay/PrimaryFire") || down("F") || down("J")) && this.fireCd <= 0) {
       this.fire(ctx);
     }
+    this.setMotion(ctx, this.pickMotion(moving, ix, iz, aiming || this.fireCd > 0));
     if (this.muzzleTimer > 0) {
       this.muzzleTimer -= d;
       if (this.muzzleTimer <= 0 && this.muzzleLightId) ctx.setActive(this.muzzleLightId, false);
