@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "name": "Quaternius Stylized Nature \u2014 Sunlit Meadow Valley",
+  "name": "Quaternius Stylized Nature — Sunlit Meadow Valley",
   "world": {
     "entities": [
       {
@@ -13,7 +13,7 @@
           "Transform": {
             "position": [
               5.4,
-              3.45,
+              2.7,
               9.6
             ],
             "rotation": [
@@ -29,7 +29,7 @@
             ]
           },
           "Camera3D": {
-            "fov_y_degrees": 50.0,
+            "fov_y_degrees": 47.0,
             "near": 0.15,
             "far": 450.0,
             "primary": true,
@@ -101,10 +101,10 @@
           },
           "EnvironmentLight": {
             "texture": "Assets/Textures/sky_puresky_1k.hdr",
-            "background_intensity": 1.2,
+            "background_intensity": 2.2,
             "diffuse_intensity": 0.45,
             "specular_intensity": 0.78,
-            "exposure": -0.12,
+            "exposure": 0.1,
             "ambient_intensity": 0.36,
             "ibl_intensity": 0.68,
             "bloom_intensity": 0.14,
@@ -794,15 +794,15 @@
               -2.8
             ],
             "rotation": [
-              -0.00438,
-              -0.624111,
-              -0.01653,
-              0.781148
+              0.025569,
+              -0.623603,
+              0.020967,
+              0.781042
             ],
             "scale": [
-              1.22,
+              1.3176,
               1.2864,
-              1.22
+              1.3176
             ]
           },
           "MeshRenderer": {
@@ -827,15 +827,15 @@
               -2.8
             ],
             "rotation": [
-              -0.00438,
-              -0.624111,
-              -0.01653,
-              0.781148
+              0.025569,
+              -0.623603,
+              0.020967,
+              0.781042
             ],
             "scale": [
-              1.22,
+              1.3176,
               1.2864,
-              1.22
+              1.3176
             ]
           },
           "MeshRenderer": {
@@ -13791,9 +13791,9 @@
         "components": {
           "Transform": {
             "position": [
-              2.0025,
-              0.2278,
-              6.6122
+              1.6,
+              0.2412,
+              6.12
             ],
             "rotation": [
               -0.0,
@@ -13802,13 +13802,13 @@
               0.614371
             ],
             "scale": [
-              1.0711,
-              1.107,
-              1.0711
+              0.84,
+              0.84,
+              0.84
             ]
           },
           "MeshRenderer": {
-            "mesh": "Assets/Models/Plant_Flowers.glb",
+            "mesh": "Assets/Models/Plant_Flowers_Cyan.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": false,
             "receive_shadows": true
@@ -14534,7 +14534,7 @@
             ]
           },
           "MeshRenderer": {
-            "mesh": "Assets/Models/Plant_Flowers.glb",
+            "mesh": "Assets/Models/Plant_Flowers_Violet.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": false,
             "receive_shadows": true
@@ -14699,7 +14699,7 @@
             ]
           },
           "MeshRenderer": {
-            "mesh": "Assets/Models/Plant_Flowers.glb",
+            "mesh": "Assets/Models/Plant_Flowers_Violet.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": false,
             "receive_shadows": true
@@ -15029,7 +15029,7 @@
             ]
           },
           "MeshRenderer": {
-            "mesh": "Assets/Models/Plant_Flowers.glb",
+            "mesh": "Assets/Models/Plant_Flowers_Cyan.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": false,
             "receive_shadows": true
@@ -15111,9 +15111,9 @@
         "components": {
           "Transform": {
             "position": [
-              1.8309,
-              0.2236,
-              6.7948
+              2.62,
+              0.2527,
+              6.5
             ],
             "rotation": [
               0.0,
@@ -15122,9 +15122,9 @@
               0.760348
             ],
             "scale": [
-              1.1971,
-              1.1475,
-              1.1971
+              0.7,
+              0.7,
+              0.7
             ]
           },
           "MeshRenderer": {
@@ -16068,8 +16068,8 @@
         "components": {
           "Transform": {
             "position": [
-              2.4389,
-              0.2572,
+              2.6126,
+              0.2593,
               3.4881
             ],
             "rotation": [
@@ -19467,8 +19467,8 @@
         "components": {
           "Transform": {
             "position": [
-              5.8405,
-              0.2942,
+              5.249,
+              0.2835,
               5.8252
             ],
             "rotation": [
@@ -24582,8 +24582,8 @@
         "components": {
           "Transform": {
             "position": [
-              1.8228,
-              0.2756,
+              2.023,
+              0.278,
               1.2721
             ],
             "rotation": [
@@ -27255,8 +27255,8 @@
         "components": {
           "Transform": {
             "position": [
-              3.0231,
-              0.2487,
+              3.1194,
+              0.2501,
               5.8377
             ],
             "rotation": [
@@ -27453,8 +27453,8 @@
         "components": {
           "Transform": {
             "position": [
-              5.7566,
-              0.2963,
+              4.9702,
+              0.2836,
               4.7462
             ],
             "rotation": [
@@ -33162,9 +33162,9 @@
         "components": {
           "Transform": {
             "position": [
-              1.7401,
-              0.2454,
-              7.2956
+              0.06,
+              0.2193,
+              6.12
             ],
             "rotation": [
               0.0,
@@ -33173,13 +33173,13 @@
               -0.197793
             ],
             "scale": [
-              0.8419,
-              0.8767,
-              0.8419
+              0.72,
+              0.72,
+              0.72
             ]
           },
           "MeshRenderer": {
-            "mesh": "Assets/Models/Plant_Flowers.glb",
+            "mesh": "Assets/Models/Plant_Flowers_Violet.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": false,
             "receive_shadows": true
@@ -36746,6 +36746,204 @@
             "mesh": "Assets/Models/Grass_Large_Extruded.glb",
             "material": "Assets/Materials/Grass.mmat",
             "cast_shadows": false,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1114,
+        "name": "FrameTree_Left_Bark",
+        "parent": null,
+        "siblingIndex": 1113,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              -3.3,
+              0.1662,
+              4.6
+            ],
+            "rotation": [
+              0.0,
+              0.242556,
+              0.0,
+              0.970137
+            ],
+            "scale": [
+              1.65,
+              1.42,
+              1.65
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/MapleTree_4_Bark.glb",
+            "material": "Assets/Materials/MapleTree_Bark.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1115,
+        "name": "FrameTree_Left_Leaves",
+        "parent": null,
+        "siblingIndex": 1114,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              -3.3,
+              0.1662,
+              4.6
+            ],
+            "rotation": [
+              0.0,
+              0.242556,
+              0.0,
+              0.970137
+            ],
+            "scale": [
+              1.65,
+              1.42,
+              1.65
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/MapleTree_4_Leaves.glb",
+            "material": "Assets/Materials/MapleTree_Leaves.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1116,
+        "name": "FrameBush_Left_Leaves",
+        "parent": null,
+        "siblingIndex": 1115,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              -0.2,
+              0.2342,
+              4.2
+            ],
+            "rotation": [
+              0.0,
+              -0.198669,
+              0.0,
+              0.980067
+            ],
+            "scale": [
+              1.35,
+              1.24,
+              1.35
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Bush_Flowers_Leaves.glb",
+            "material": "Assets/Materials/Bush_Leaves.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1117,
+        "name": "FrameBush_Left_Flowers",
+        "parent": null,
+        "siblingIndex": 1116,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              -0.2,
+              0.2342,
+              4.2
+            ],
+            "rotation": [
+              0.0,
+              -0.198669,
+              0.0,
+              0.980067
+            ],
+            "scale": [
+              1.35,
+              1.24,
+              1.35
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Bush_Flowers_Flowers.glb",
+            "material": "Assets/Materials/Flowers.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1118,
+        "name": "FrameBush_Right_Leaves",
+        "parent": null,
+        "siblingIndex": 1117,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              6.15,
+              0.3171,
+              4.85
+            ],
+            "rotation": [
+              0.0,
+              0.597195,
+              0.0,
+              0.802096
+            ],
+            "scale": [
+              1.08,
+              1.22,
+              1.08
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Bush_Small_Flowers_Leaves.glb",
+            "material": "Assets/Materials/Bush_Leaves.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1119,
+        "name": "FrameBush_Right_Flowers",
+        "parent": null,
+        "siblingIndex": 1118,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              6.15,
+              0.3171,
+              4.85
+            ],
+            "rotation": [
+              0.0,
+              0.597195,
+              0.0,
+              0.802096
+            ],
+            "scale": [
+              1.08,
+              1.22,
+              1.08
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Bush_Small_Flowers_Flowers.glb",
+            "material": "Assets/Materials/Flowers.mmat",
+            "cast_shadows": true,
             "receive_shadows": true
           }
         }

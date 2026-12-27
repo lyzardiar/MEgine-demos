@@ -1,21 +1,21 @@
 {
   "version": 10,
   "name": "Grass",
-  "shader": "pbr",
+  "shader": "pbr_foliage",
   "surface": "mask",
   "alpha_cutoff": 0.1,
   "base_color": [
-    0.82,
-    0.94,
-    0.68,
+    0.86,
+    1.0,
+    0.65,
     1.0
   ],
   "metallic": 0.0,
   "roughness": 0.64,
   "emissive": [
-    0.0,
-    0.0,
-    0.0
+    0.018,
+    0.052,
+    0.012
   ],
   "emissive_strength": 1.0,
   "double_sided": true,
