@@ -12,15 +12,15 @@
         "components": {
           "Transform": {
             "position": [
-              5.4,
-              2.7,
-              9.6
+              5.17,
+              2.22,
+              8.82
             ],
             "rotation": [
-              -0.057197,
-              0.200723,
-              0.01174,
-              0.977906
+              -0.04534635,
+              0.19488169,
+              0.00901995,
+              0.97973643
             ],
             "scale": [
               1.0,
@@ -29,7 +29,7 @@
             ]
           },
           "Camera3D": {
-            "fov_y_degrees": 47.0,
+            "fov_y_degrees": 45.0,
             "near": 0.15,
             "far": 450.0,
             "primary": true,
@@ -69,7 +69,7 @@
               0.72,
               1.0
             ],
-            "intensity": 4.1,
+            "intensity": 3.96,
             "cast_shadows": true
           }
         }
@@ -102,10 +102,10 @@
           "EnvironmentLight": {
             "texture": "Assets/Textures/sky_puresky_1k.hdr",
             "background_intensity": 2.2,
-            "diffuse_intensity": 0.45,
+            "diffuse_intensity": 0.49,
             "specular_intensity": 0.78,
             "exposure": 0.1,
-            "ambient_intensity": 0.36,
+            "ambient_intensity": 0.415,
             "ibl_intensity": 0.68,
             "bloom_intensity": 0.14,
             "bloom_threshold": 1.55,
@@ -9981,7 +9981,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/Rock_2.glb",
-            "material": "Assets/Materials/Rock.mmat",
+            "material": "Assets/Materials/Rock_Verge.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -10014,7 +10014,7 @@
           },
           "MeshRenderer": {
             "mesh": "Assets/Models/Rock_5.glb",
-            "material": "Assets/Materials/Rock.mmat",
+            "material": "Assets/Materials/Rock_Verge.mmat",
             "cast_shadows": true,
             "receive_shadows": true
           }
@@ -13791,9 +13791,9 @@
         "components": {
           "Transform": {
             "position": [
-              1.6,
-              0.2412,
-              6.12
+              1.53,
+              0.2407,
+              6.08
             ],
             "rotation": [
               -0.0,
@@ -13802,9 +13802,9 @@
               0.614371
             ],
             "scale": [
-              0.84,
-              0.84,
-              0.84
+              0.62,
+              0.62,
+              0.62
             ]
           },
           "MeshRenderer": {
@@ -15111,8 +15111,8 @@
         "components": {
           "Transform": {
             "position": [
-              2.62,
-              0.2527,
+              2.59,
+              0.2522,
               6.5
             ],
             "rotation": [
@@ -15122,9 +15122,9 @@
               0.760348
             ],
             "scale": [
-              0.7,
-              0.7,
-              0.7
+              0.58,
+              0.58,
+              0.58
             ]
           },
           "MeshRenderer": {
@@ -17553,9 +17553,9 @@
         "components": {
           "Transform": {
             "position": [
-              2.8837,
-              0.2281,
-              7.7984
+              3.3752,
+              0.24,
+              7.48
             ],
             "rotation": [
               -0.013476,
@@ -26826,9 +26826,9 @@
         "components": {
           "Transform": {
             "position": [
-              5.9554,
-              0.2923,
-              7.3297
+              5.6398,
+              0.2861,
+              7.26
             ],
             "rotation": [
               0.03088,
@@ -33162,9 +33162,9 @@
         "components": {
           "Transform": {
             "position": [
-              0.06,
-              0.2193,
-              6.12
+              0.47,
+              0.2316,
+              5.55
             ],
             "rotation": [
               0.0,
@@ -33173,9 +33173,9 @@
               -0.197793
             ],
             "scale": [
-              0.72,
-              0.72,
-              0.72
+              0.54,
+              0.54,
+              0.54
             ]
           },
           "MeshRenderer": {
@@ -35175,9 +35175,9 @@
         "components": {
           "Transform": {
             "position": [
-              3.3613,
-              0.2638,
-              6.5701
+              3.1994,
+              0.2616,
+              6.49
             ],
             "rotation": [
               -0.022409,
@@ -35208,9 +35208,9 @@
         "components": {
           "Transform": {
             "position": [
-              5.126,
-              0.2949,
-              6.2829
+              5.4363,
+              0.3005,
+              6.31
             ],
             "rotation": [
               -0.00212,
@@ -35241,8 +35241,8 @@
         "components": {
           "Transform": {
             "position": [
-              5.0141,
-              0.2972,
+              5.3053,
+              0.3019,
               5.2493
             ],
             "rotation": [
@@ -35274,8 +35274,8 @@
         "components": {
           "Transform": {
             "position": [
-              4.5134,
-              0.2928,
+              4.986,
+              0.2999,
               4.4988
             ],
             "rotation": [
@@ -35307,8 +35307,8 @@
         "components": {
           "Transform": {
             "position": [
-              4.4866,
-              0.2994,
+              4.679,
+              0.3022,
               3.4496
             ],
             "rotation": [
@@ -36759,9 +36759,9 @@
         "components": {
           "Transform": {
             "position": [
-              -3.3,
-              0.1662,
-              4.6
+              -2.37,
+              0.2016,
+              3.6
             ],
             "rotation": [
               0.0,
@@ -36792,9 +36792,9 @@
         "components": {
           "Transform": {
             "position": [
-              -3.3,
-              0.1662,
-              4.6
+              -2.37,
+              0.2016,
+              3.6
             ],
             "rotation": [
               0.0,
@@ -36944,6 +36944,171 @@
             "mesh": "Assets/Models/Bush_Small_Flowers_Flowers.glb",
             "material": "Assets/Materials/Flowers.mmat",
             "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1120,
+        "name": "Verge_Grass_Left",
+        "parent": null,
+        "siblingIndex": 1119,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              2.7478,
+              0.2704,
+              4.16
+            ],
+            "rotation": [
+              0.0,
+              -0.35836794954530027,
+              0.0,
+              0.9335804264972017
+            ],
+            "scale": [
+              0.57,
+              0.45,
+              0.51
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Grass_Small.glb",
+            "material": "Assets/Materials/Grass.mmat",
+            "cast_shadows": false,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1121,
+        "name": "Verge_Grass_Right",
+        "parent": null,
+        "siblingIndex": 1120,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              4.7536,
+              0.301,
+              3.74
+            ],
+            "rotation": [
+              0.0,
+              0.2334453638559054,
+              0.0,
+              0.9723699203976766
+            ],
+            "scale": [
+              0.48,
+              0.56,
+              0.43
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Grass_Small.glb",
+            "material": "Assets/Materials/Grass.mmat",
+            "cast_shadows": false,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1122,
+        "name": "Verge_Violet_Left",
+        "parent": null,
+        "siblingIndex": 1121,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              2.7471,
+              0.2658,
+              4.91
+            ],
+            "rotation": [
+              0.0,
+              0.5519369853120581,
+              0.0,
+              0.8338858220671682
+            ],
+            "scale": [
+              0.19,
+              0.18,
+              0.17
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Plant_Flowers_Violet.glb",
+            "material": "Assets/Materials/Flowers.mmat",
+            "cast_shadows": false,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1123,
+        "name": "FrameRock_Right",
+        "parent": null,
+        "siblingIndex": 1122,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              5.53,
+              0.3205,
+              3.91
+            ],
+            "rotation": [
+              0,
+              -0.9063077870366499,
+              0,
+              0.42261826174069944
+            ],
+            "scale": [
+              0.86,
+              0.54,
+              0.78
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Rock_1.glb",
+            "material": "Assets/Materials/Rock_Verge.mmat",
+            "cast_shadows": true,
+            "receive_shadows": true
+          }
+        }
+      },
+      {
+        "entity": 1124,
+        "name": "FrameFlowers_Right_Cyan",
+        "parent": null,
+        "siblingIndex": 1123,
+        "active": true,
+        "components": {
+          "Transform": {
+            "position": [
+              5.33,
+              0.3047,
+              4.63
+            ],
+            "rotation": [
+              0,
+              -0.8290375725550417,
+              0,
+              0.5591929034707468
+            ],
+            "scale": [
+              0.32,
+              0.32,
+              0.32
+            ]
+          },
+          "MeshRenderer": {
+            "mesh": "Assets/Models/Plant_Flowers_Cyan.glb",
+            "material": "Assets/Materials/Flowers.mmat",
+            "cast_shadows": false,
             "receive_shadows": true
           }
         }
