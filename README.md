@@ -7,20 +7,32 @@ Standalone 3D demo scenes and playable showcases for [MEgine](https://github.com
 | Demo | Size | Type | Entry Scene | Quick Launch (from MEgine root) |
 |---|---|---|---|---|
 | **Quaternius — Ultimate Stylized Nature** (`quaternius-stylized-nature/`) | ~20.2 MB | Stylized Forest & Meadow PBR Showcase (`.mscene` JSON + 17 `.mmat` + CC0 Sky HDRI, 1,124 entities, spherical canopy normals, distance fog, a rippled pond and a woodland footpath) | `assets/scenes/Main.mscene` | `me-editor --mscene demos/quaternius-stylized-nature/assets/scenes/Main.mscene` or `me-player --project demos/quaternius-stylized-nature` |
-| **Godot TPS Demo Port** (`godot-tps-demo/`) | ~59.7 MB | Playable 3D Third-Person Shooter (`.mscene.ron` + `ProjectSettings/EnvironmentSettings.ron` HDRI/fog, 511 3D colliders, 11 player motion states & 4 Red Robots, 2 Orbiting Forklifts, JS Scripts, HUD) + PBR Reactor Showcase | `assets/scenes/Main.mscene.ron` / `assets/scenes/Showcase.mscene` | `me-editor --project demos/godot-tps-demo --play`, `me-player --project demos/godot-tps-demo`, or `me-editor --mscene demos/godot-tps-demo/assets/scenes/Showcase.mscene` |
+| **Godot TPS Demo Port** (`godot-tps-demo/`) | ~59.7 MB | Third-person arena shooter with a 64 × 48 m freight yard, 1–8 color-coded robot opponents, 2–4 player LAN mode and a PBR reactor showcase | `assets/scenes/Main.mscene.ron` / `assets/scenes/Showcase.mscene` | `me-editor --project demos/godot-tps-demo --play`, `me-player --project demos/godot-tps-demo`, or `me-editor --mscene demos/godot-tps-demo/assets/scenes/Showcase.mscene` |
 
-## Godot TPS Demo Controls (Play Mode)
+## Godot TPS Arena
 
-Start the editor with `--play` or press **Play** in the toolbar, then click the **Game** viewport to capture input. The robot stays in its starting pose in Edit mode.
+Launch `TPSArena.exe` from the extracted Windows folder. Keep the executable, runtime DLL, project settings and assets together. To play solo in the editor, press **Play** and click the **Game** viewport. The desktop Player provides continuous mouse look and the optional LAN transport.
 
-- **Move**: `W A S D`
-- **Orbit Camera**: `Q / E` or `ArrowLeft / ArrowRight`, pitch `ArrowUp / ArrowDown`
-- **Aim (Over-the-Shoulder)**: `Right Click` / `Shift` / `C`
-- **Fire Plasma Bolt**: `Left Click` / `F` / `J`
-- **Jump**: `Space`
-- **Reset Player & Robots**: `R`
+1. Select **Solo** (`1`) and choose 1–8 bots with `Q` and `E`, or select **Host** (`2`) for a 2–4 player match.
+2. Choose first to 40 kills (`F1`) or a 1, 3, 5 or 10 minute round (`F2`–`F5`). Press `Enter` to start solo or create a room.
+3. In another instance, select **Join** (`3`). Keep `127.0.0.1` for a second local window. On a different PC, press `Delete`, type the private IPv4 address shown by the host and press `Enter`. Press `Enter` in the host window once everyone has joined.
 
-Run `node demos/godot-tps-demo/test-player-motion.mjs` from the MEgine root to check all 11 animation states, scene bindings, clip data and movement directions without opening the editor.
+Use a trusted LAN. The host listens on TCP port 39841 on loopback and one selected private interface. Allow the app on the private network if Windows prompts you. Keep the host window open and unminimized. The host simulates combat, movement and scoring. Each player sees their own white robot and color-coded opponents. The results show kills, deaths and shared ranks for ties. The host can start another round with `Enter`.
+
+Move with `WASD` and jump with `Space`. Move the mouse to steer the centered reticle or use the arrow keys. Hold the right mouse button, `Shift` or `C` to aim. Fire with the left mouse button, `F` or `J`. In solo play, `R` restarts the round. Press `Esc` once to release the pointer for two seconds and twice to leave the match.
+
+### Build and check on Windows x64
+
+Run these commands in the MEgine root with the demos submodule initialized, Node.js 22 or later, Rust and the Visual Studio x64 C++ redistributable files installed.
+
+```powershell
+npm --prefix demos/godot-tps-demo test
+cargo build --locked -p me-cli
+cargo build --locked --release -p me-player --features lan
+node demos/godot-tps-demo/build-arena.mjs
+```
+
+The packager creates `dist/TPSArena/` and `dist/TPSArena.zip`. Use `--out dist/TPSArena2` for another build. Pass `--runtime PATH` to select the x64 Visual Studio redistributable `vcruntime140.dll` manually. The test command checks the generated map, all 11 motion states, the match rules, mouse input, combat effects and a simulated four-player room.
 
 ## Submodule Usage (from MEgine)
 
