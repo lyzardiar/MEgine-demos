@@ -1,8 +1,10 @@
-// Run with Node.js v26. The game scripts run with an in-memory scene and LAN.
+// Run with Node.js 22.18+ or 24+. The game scripts run with an in-memory scene and LAN.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import controller from './assets/Scripts/TpsPlayerController.js';
-import { damage, update } from './assets/Scripts/TpsArena.js';
+import controller from './assets/Scripts/TpsPlayerController.ts';
+import hud from './assets/Scripts/TpsHud.ts';
+import forklift from './assets/Scripts/TpsForkliftOrbit.ts';
+import { damage, menu, update } from './assets/Scripts/TpsArena.ts';
 
 const STEP = 0.05;
 const ADDRESS = '127.0.0.1';
@@ -207,6 +209,48 @@ function startMatch(session, host, guest) {
   host.state.command = 'start';
   session.until(() => host.state.phase === 'playing' && guest.state.phase === 'playing', 2, 'Both peers started');
 }
+
+test('the HUD starts the controller with the selected bots and time limit', () => {
+  const solo = simulation().add();
+  const panel = Object.create(hud);
+  panel.onAwake();
+  for (const action of ['moreBots', 'rule1', 'start']) assert.ok(panel.performAction(solo.state, action));
+  solo.update();
+  assert.equal(solo.state.phase, 'playing');
+  assert.equal(solo.state.players.length, 6);
+  assert.equal(solo.state.remaining, 60 - STEP);
+});
+
+test('the forklift turns once in 30 seconds around its local Y axis', () => {
+  const orbit = Object.create(forklift);
+  const entity = { lo: 45, hi: 0 };
+  let pose;
+  const ctx = { entity, setTransform(id, value) { assert.equal(id, entity); pose = value; } };
+  orbit.onAwake();
+  for (let i = 0; i < 2; i++) {
+    for (let frame = 0; frame < 15 / STEP; frame++) orbit.onUpdate(ctx, STEP);
+    assert.deepEqual(pose.position, [0, 0, 0]);
+    assert.ok(distance(pose.rotation, i ? [0, 0, 0, -1] : [0, -1, 0, 0]) < 1e-9);
+  }
+});
+
+test('a Player without LAN support stays in the menu and can still play solo', () => {
+  const saved = globalThis.MELan;
+  try {
+    delete globalThis.MELan;
+    const state = { ...menu(), role: 'host', command: 'start' };
+    update(state, STEP);
+    assert.equal(state.phase, 'menu');
+    assert.match(state.error, /联机/);
+    state.role = 'solo';
+    state.command = 'start';
+    update(state, STEP);
+    assert.equal(state.phase, 'playing');
+    assert.equal(state.error, '');
+  } finally {
+    globalThis.MELan = saved;
+  }
+});
 
 for (const count of [1, 8]) {
   test('solo starts with ' + count + (count === 1 ? ' bot' : ' bots') + ' and ends at the one-minute limit', () => {

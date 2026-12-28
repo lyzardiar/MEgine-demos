@@ -1,12 +1,15 @@
+import type { ScriptContext, ScriptVec3 } from "../../scripts/sdk/mengine.d.ts";
+import type { Arena, Player } from "./TpsArena.ts";
+
 // Bots drive the same input, movement, animation and weapon simulation as pilots.
-const distance = (a, b) => Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2]);
-const sight = (ctx, p, q) => {
-  const delta = q.pos.map((v, i) => v - p.pos[i]);
+const distance = (a: Player, b: Player) => Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2]);
+const sight = (ctx: ScriptContext, p: Player, q: Player) => {
+  const delta: ScriptVec3 = [q.pos[0] - p.pos[0], q.pos[1] - p.pos[1], q.pos[2] - p.pos[2]];
   const length = Math.hypot(...delta);
   return length < 0.1 || !ctx.raycast3D([p.pos[0], p.pos[1] + 1.3, p.pos[2]], delta, length, { excludeSelf: true });
 };
 
-export function decide(ctx, st, p, dt) {
+export function decide(ctx: ScriptContext, st: Arena, p: Player, dt: number) {
   if (!p.ai) p.ai = { scan: 0, delay: 1.3 + p.id * 0.13, time: 0, aim: 0, target: null };
   const ai = p.ai;
   ai.time += dt;
@@ -14,13 +17,13 @@ export function decide(ctx, st, p, dt) {
   ai.scan -= dt;
   if (!ai.target?.hp || ai.scan <= 0) {
     const rivals = st.players.filter(q => q !== p && q.hp > 0).sort((a, b) => distance(p, a) - distance(p, b));
-    const target = rivals.find(q => distance(p, q) < 40 && sight(ctx, p, q)) || rivals[0];
+    const target = rivals.find(q => distance(p, q) < 40 && sight(ctx, p, q)) || rivals[0] || null;
     if (target !== ai.target) ai.aim = 0;
     ai.target = target;
     ai.scan = 0.3;
   }
   const q = ai.target;
-  if (!q) return {};
+  if (!q) return { forward: false, side: 0, aim: false, fire: false, lookX: 0, lookY: 0 };
   const dist = distance(p, q);
   const exposed = dist < 40 && sight(ctx, p, q);
   ai.aim = exposed ? ai.aim + dt : 0;

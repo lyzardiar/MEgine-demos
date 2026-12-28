@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const sceneFile = new URL('assets/scenes/Main.mscene.ron', import.meta.url);
@@ -311,8 +311,56 @@ const output = rebuilt.replace(entityPattern, (block, _, name) => name === 'TpsM
   ? block.replace(/ui_text: Some\(\(text: "[^"]+"/, 'ui_text: Some((text: "' + matchControls + '"')
   : block);
 
-function validate(contents) {
+async function validateScripts(contents, blocks) {
+  const names = ['TpsArena', 'TpsBots', 'TpsForkliftOrbit', 'TpsPlayerController', 'TpsHud'];
+  const directory = new URL('assets/Scripts/', import.meta.url);
+  const legacy = (await readdir(directory)).filter(file => /\.m?js(?:\.meta)?$/i.test(file));
+  assert.equal(legacy.length, 0, 'Remove legacy JavaScript assets: ' + legacy.join(', '));
+  assert.ok(!/script_path:\s*"[^"]+\.m?js"/i.test(contents), 'Scene contains a JavaScript binding');
+
+  function guid(tuple, path) {
+    assert.match(tuple ?? '', /^\s*\d+(?:\s*,\s*\d+){15}\s*,?\s*$/, 'Expected a 16-byte GUID for ' + path);
+    const bytes = tuple.match(/\d+/g).map(Number);
+    assert.ok(bytes.some(Boolean) && bytes.every(byte => byte <= 255), 'Invalid GUID for ' + path);
+    return bytes.join(',');
+  }
+
+  const scripts = new Map(await Promise.all(names.map(async name => {
+    const file = name + '.ts';
+    const path = 'assets/Scripts/' + file;
+    const [source, meta] = await Promise.all([
+      readFile(new URL(file, directory), 'utf8'),
+      readFile(new URL(file + '.meta', directory), 'utf8'),
+    ]);
+    assert.ok(!/\b(?:import|from)\s*(?:\(\s*)?["'][^"']+\.m?js["']/i.test(source), 'Legacy JavaScript import in ' + path);
+    assert.match(meta, /\bschema_version:\s*2\s*,/, 'Invalid script sidecar schema for ' + path);
+    assert.match(meta, /\bimporter:\s*Script\s*,/, 'Invalid script importer for ' + path);
+    return [name, { path, source, guid: guid(meta.match(/\bguid:\s*\(\(([\d,\s]+)\)\)/)?.[1], path) }];
+  })));
+  assert.equal(new Set([...scripts.values()].map(script => script.guid)).size, names.length, 'Repeated script GUID');
+
+  const controller = scripts.get('TpsPlayerController');
+  for (const name of ['TpsArena', 'TpsBots']) {
+    const dependency = new RegExp(String.raw`\bimport\s+(?!type\b)[^"';]+\s+from\s+["']\./${name}\.ts["']`);
+    assert.ok(dependency.test(controller.source), 'Missing runtime import of ./' + name + '.ts in ' + controller.path);
+  }
+
+  const bindings = [[1, 'TpsPlayerController'], [45, 'TpsForkliftOrbit'], [61, 'TpsHud']];
+  const entities = new Map(blocks.map(match => [+match[1], match[0]]));
+  const slotPattern = /\(\s*slot_id:\s*1,\s*enabled:\s*true,\s*script_guid:\s*Some\(\(\(([\d,\s]+)\)\)\),\s*script_path:\s*"([^"]+)"/;
+  assert.equal((contents.match(/\bscript_path:/g) ?? []).length, bindings.length, 'Unexpected number of scene script slots');
+  for (const [id, name] of bindings) {
+    const script = scripts.get(name);
+    const slot = entities.get(id)?.match(slotPattern);
+    assert.equal(slot?.[2], script.path, 'Missing enabled script binding on entity ' + id);
+    assert.equal(guid(slot[1], script.path), script.guid, 'Script binding GUID differs from sidecar for ' + script.path);
+  }
+  console.log('TPS scripts:', names.length, 'TypeScript assets;', bindings.length, 'scene bindings;', names.length - bindings.length, 'runtime dependencies');
+}
+
+async function validate(contents) {
   const blocks = [...contents.matchAll(entityPattern)];
+  await validateScripts(contents, blocks);
   const ids = new Set(blocks.map(match => +match[1]));
   assert.equal(ids.size, blocks.length, 'Repeated stable ID');
   for (const match of blocks) {
@@ -401,7 +449,7 @@ function validate(contents) {
   console.log('Arena:', additions.length, 'entities;', visited.size, 'connected one-meter samples;', spawnPoints.length, 'player spawns;', viewTints.length, 'colored robot views;', remoteRoots.length, 'remote muzzles;', bulletIndices.length, 'added bullets;', bridgeLength.toFixed(2), 'm bridge');
 }
 
-validate(output);
+await validate(output);
 const args = process.argv.slice(2);
 assert.ok(args.length <= 1 && args.every(arg => arg === '--write' || arg === '--check'), 'Use --check or --write');
 if (args[0] === '--write') await writeFile(fileURLToPath(sceneFile), output, 'utf8');

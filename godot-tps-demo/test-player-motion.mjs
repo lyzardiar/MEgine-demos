@@ -68,7 +68,7 @@ function checkBinding(component, field, path, importer) {
   assert.deepEqual(guid(tagged(component[field + '_guid'], 'Some')), id, path);
 }
 
-const scriptPath = 'assets/Scripts/TpsPlayerController.js';
+const scriptPath = 'assets/Scripts/TpsPlayerController.ts';
 const scripts = records(root.scripts).filter(slot => JSON.parse(slot.script_path) === scriptPath);
 assert.equal(scripts.length, 1, scriptPath);
 checkBinding(scripts[0], 'script', scriptPath, 'Script');

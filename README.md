@@ -21,18 +21,23 @@ Use a trusted LAN. The host listens on TCP port 39841 on loopback and one select
 
 Move with `WASD` and jump with `Space`. Move the mouse to steer the centered reticle or use the arrow keys. Hold the right mouse button, `Shift` or `C` to aim. Fire with the left mouse button, `F` or `J`. In solo play, `R` restarts the round. Press `Esc` once to release the pointer for two seconds and twice to leave the match.
 
+### TypeScript gameplay
+
+Edit the five `assets/Scripts/Tps*.ts` modules directly. The Editor and desktop Player load TypeScript and run the result with QuickJS. Use explicit relative `.ts` imports for gameplay and `import type` for the project SDK in `scripts/sdk/mengine.d.ts`. The declaration files and Node tools are only needed for development. Keep each script with its `.ts.meta` file to preserve scene bindings. Use explicit boolean comparisons or `Boolean(value)` for this Player version. Its type eraser can misread the second `!` in `!!value` as a non-null assertion.
+
 ### Build and check on Windows x64
 
-Run these commands in the MEgine root with the demos submodule initialized, Node.js 22 or later, Rust and the Visual Studio x64 C++ redistributable files installed.
+Run these commands in the MEgine root with the demos submodule initialized, Node.js 22.18+ (22.x) or 24+, Rust and the Visual Studio x64 C++ redistributable files installed.
 
 ```powershell
+npm ci --prefix demos/godot-tps-demo
 npm --prefix demos/godot-tps-demo test
 cargo build --locked -p me-cli
 cargo build --locked --release -p me-player --features lan
 node demos/godot-tps-demo/build-arena.mjs
 ```
 
-The packager creates `dist/TPSArena/` and `dist/TPSArena.zip`. Use `--out dist/TPSArena2` for another build. Pass `--runtime PATH` to select the x64 Visual Studio redistributable `vcruntime140.dll` manually. The test command checks the generated map, all 11 motion states, the match rules, mouse input, combat effects and a simulated four-player room.
+The packager creates `dist/TPSArena/` and `dist/TPSArena.zip`. Use `--out dist/TPSArena2` for another build. Pass `--runtime PATH` to select the x64 Visual Studio redistributable `vcruntime140.dll` manually. The test command runs strict TypeScript checks without emitting JavaScript and checks the generated map, all 11 motion states, the match rules, mouse input, combat effects and a simulated four-player room.
 
 ## Submodule Usage (from MEgine)
 
@@ -42,5 +47,5 @@ git submodule update --init --recursive
 
 ## Licenses
 
-- Original MEgine scene definitions, material files, and JavaScript gameplay scripts are licensed under the **MIT License** (`LICENSE`).
+- Original MEgine scene definitions, material files, and gameplay scripts (TypeScript or JavaScript) are licensed under the **MIT License** (`LICENSE`).
 - Third-party 3D models, textures, HDRIs, and audio retain their original open licenses (CC0 1.0, CC-BY 3.0, MIT). See `THIRD_PARTY_LICENSES.md`.

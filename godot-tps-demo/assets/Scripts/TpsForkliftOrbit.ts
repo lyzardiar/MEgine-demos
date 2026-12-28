@@ -1,9 +1,13 @@
+import type { BehaviourModule } from "../../scripts/sdk/mengine.d.ts";
+
+interface OrbitState { angle: number; }
+
 // Godot TPS Demo - Flying Forklift Orbit (360 deg every 30s, matching 'mawaru')
 export default {
-  onAwake(ctx) {
+  onAwake(this: OrbitState) {
     this.angle = 0.0;
   },
-  onUpdate(ctx, dt) {
+  onUpdate(this: OrbitState, ctx, dt) {
     this.angle -= (Math.PI * 2.0 / 30.0) * Math.min(dt, 0.05);
     const half = this.angle * 0.5;
     ctx.setTransform(ctx.entity, {
@@ -12,4 +16,4 @@ export default {
       scale: [1.0, 1.0, 1.0],
     });
   },
-};
+} satisfies BehaviourModule;

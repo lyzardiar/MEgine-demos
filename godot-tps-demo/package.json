@@ -1,8 +1,16 @@
 {
+  "name": "godot-tps-demo",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24"
+  },
   "scripts": {
-    "test": "node generate-arena-map.mjs --check && node test-player-motion.mjs && node --test test-arena.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && node generate-arena-map.mjs --check && node test-player-motion.mjs && node --test test-arena.mjs",
     "build:windows": "node build-arena.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   }
 }

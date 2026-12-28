@@ -1,16 +1,63 @@
-import { menu, damage, update, sync } from "./TpsArena.js";
-import { decide } from "./TpsBots.js";
+import { menu, damage, update, sync } from "./TpsArena.ts";
+import { decide } from "./TpsBots.ts";
+import type { EntityId, ScriptContext, ScriptTransform, ScriptVec3 } from "../../scripts/sdk/mengine.d.ts";
+import type { Arena, Controls, Player } from "./TpsArena.ts";
+
+type Pose = Pick<Player, "id" | "pos" | "yaw" | "motion" | "hp">;
+interface Avatar {
+  root: EntityId | null;
+  model: EntityId | null;
+  muzzle: EntityId | null;
+  id: number | null;
+  pos: ScriptVec3 | null;
+  visible: boolean;
+  motion: number;
+  shots: number;
+  hits: number;
+}
+interface Bolt {
+  id: EntityId | null;
+  life: number;
+  pos: ScriptVec3;
+  velocity: ScriptVec3;
+  impact: ScriptVec3 | null;
+}
+interface Controller {
+  game: Arena;
+  local: Avatar;
+  remote: Avatar[];
+  camId: EntityId | null;
+  muzzleLight: EntityId | null;
+  impactFx: EntityId | null;
+  sfxShoot: EntityId | null;
+  sfxJump: EntityId | null;
+  sfxHit: EntityId | null;
+  bullets: Bolt[];
+  bulletIdx: number;
+  muzzleTimer: number;
+  preview?: boolean;
+  fire(ctx: ScriptContext, p: Player, view: Avatar): void;
+}
+
+function offset(a: ScriptVec3, b: ScriptVec3, scale: number): ScriptVec3 {
+  return [a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale];
+}
+
+function scaled(v: ScriptVec3, factor: number): ScriptVec3 {
+  return [v[0] * factor, v[1] * factor, v[2] * factor];
+}
+
 
 // Host input flags. Positions, scores, shot cadence and damage never come from a client.
 const Forward = 1, Back = 2, Left = 4, Right = 8, Jump = 16, Aim = 32, Fire = 64;
 const TurnLeft = 128, TurnRight = 256, Up = 512, Down = 1024;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const Motion = { Idle: 0, Run: 1, StrafeForward: 2, StrafeBack: 3, StrafeLeft: 4, StrafeRight: 5, JumpRise: 6, Fall: 7, AimCenter: 8, AimUp: 9, AimDown: 10 };
 
-function controls(ctx) {
+function controls(ctx: ScriptContext): Controls {
   const input = ctx.getInput();
-  const down = key => input.keysDown.includes(key);
-  const held = name => ctx.input.isActionPressed("Gameplay/" + name);
+  const down = (key: string) => input.keysDown.includes(key);
+  const held = (name: string) => ctx.input.isActionPressed("Gameplay/" + name);
   const aim = held("Aim") || down("ShiftLeft") || down("C");
   let flags = 0;
   if (held("MoveForward") || down("W")) flags |= Forward;
@@ -29,7 +76,7 @@ function controls(ctx) {
   return { flags, lookX: clamp(-dx * sensitivity, -1, 1), lookY: clamp(-dy * sensitivity, -1, 1) };
 }
 
-function motion(p, moving, ix, iz) {
+function motion(p: Player, moving: boolean, ix: number, iz: number) {
   if (!p.grounded) return p.velY > 0 ? Motion.JumpRise : Motion.Fall;
   const aiming = p.aim || p.cooldown > 0;
   if (moving) {
@@ -43,27 +90,27 @@ function motion(p, moving, ix, iz) {
   return Motion.AimCenter;
 }
 
-function rotation(yaw, pitch = 0) {
+function rotation(yaw: number, pitch = 0): ScriptTransform["rotation"] {
   const cy = Math.cos(yaw * 0.5), sy = Math.sin(yaw * 0.5);
   const cp = Math.cos(pitch * 0.5), sp = Math.sin(pitch * 0.5);
   return [cy * sp, sy * cp, -sy * sp, cy * cp];
 }
 
-function camera(ctx, p) {
+function camera(ctx: ScriptContext, p: Player) {
   const blend = p.blend;
   const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch);
-  const fwd = [-sy * cp, Math.sin(p.pitch), -cy * cp];
+  const fwd: ScriptVec3 = [-sy * cp, Math.sin(p.pitch), -cy * cp];
   const shoulder = 0.72 - 0.22 * blend;
-  const pivot = [p.pos[0] + cy * shoulder, p.pos[1] + 1.95 - 0.25 * blend, p.pos[2] - sy * shoulder];
+  const pivot: ScriptVec3 = [p.pos[0] + cy * shoulder, p.pos[1] + 1.95 - 0.25 * blend, p.pos[2] - sy * shoulder];
   const distance = 3.1 - 0.8 * blend;
-  const obstruction = ctx.raycast3D(pivot, fwd.map(n => -n), distance, { excludeSelf: true });
+  const obstruction = ctx.raycast3D(pivot, scaled(fwd, -1), distance, { excludeSelf: true });
   const back = obstruction && Number.isFinite(obstruction.toi) ? Math.max(0.05, obstruction.toi - 0.2) : distance;
-  return { fwd, origin: pivot.map((v, i) => v - fwd[i] * back) };
+  return { fwd, origin: offset(pivot, fwd, -back) };
 }
 
 // Remote pilots have no local physics body. Test a capsule made of three overlapping spheres,
 // shortening the ray at the first piece of cover between shooter and target.
-function shoot(ctx, st, p) {
+function shoot(ctx: ScriptContext, st: Arena, p: Player) {
   const { origin, fwd } = camera(ctx, p);
   const wall = ctx.raycast3D(origin, fwd, 95, { excludeSelf: true });
   let nearest = wall ? (wall.toi ?? Math.hypot(...wall.point.map((n, i) => n - origin[i]))) : 95, target = null;
@@ -79,15 +126,15 @@ function shoot(ctx, st, p) {
       if (entry < nearest) { nearest = entry; target = other; }
     }
   }
-  p.target = origin.map((v, i) => v + fwd[i] * nearest);
+  p.target = offset(origin, fwd, nearest);
   p.impact = nearest < 95;
   // A camera peeking over a crate must not let the weapon fire through it.
-  const shoulder = [p.pos[0] + Math.cos(p.yaw) * 0.42, p.pos[1] + 1.45, p.pos[2] - Math.sin(p.yaw) * 0.42];
-  const path = p.target.map((v, i) => v - shoulder[i]);
+  const shoulder: ScriptVec3 = [p.pos[0] + Math.cos(p.yaw) * 0.42, p.pos[1] + 1.45, p.pos[2] - Math.sin(p.yaw) * 0.42];
+  const path = offset(p.target, shoulder, -1);
   const length = Math.hypot(...path);
   if (length > 0.001) {
-    const cover = ctx.raycast3D(shoulder, path.map(n => n / length), length, { excludeSelf: true });
-    if (cover) { p.target = cover.point; p.impact = true; target = null; }
+    const cover = ctx.raycast3D(shoulder, scaled(path, 1 / length), length, { excludeSelf: true });
+    if (cover) { p.target = [...cover.point]; p.impact = true; target = null; }
   }
   p.cooldown = 0.32;
   p.shots++;
@@ -95,19 +142,19 @@ function shoot(ctx, st, p) {
   if (target) damage(st, p, target, 25);
 }
 
-function simulate(ctx, st, p, dt) {
+function simulate(ctx: ScriptContext, st: Arena, p: Player, dt: number) {
   if (p.hp <= 0) return;
   const bot = st.role === "solo" && p.id !== 0;
   if (bot) {
     const action = decide(ctx, st, p, dt);
     p.flags = (action.forward ? Forward : 0) | (action.side < 0 ? Left : action.side > 0 ? Right : 0) | (action.aim ? Aim : 0) | (action.fire ? Fire : 0);
-    p.lookX = action.lookX || 0;
-    p.lookY = action.lookY || 0;
+    p.lookX = action.lookX;
+    p.lookY = action.lookY;
   }
   const flags = p.flags | (p.tapped & (Jump | Fire));
   p.tapped = 0;
-  const key = flag => +(!!(flags & flag));
-  p.aim = !!key(Aim);
+  const key = (flag: number) => (flags & flag) ? 1 : 0;
+  p.aim = key(Aim) === 1;
   p.blend += (+p.aim - p.blend) * Math.min(1, dt * 12);
   const turn = p.aim ? 0.72 : 1.85;
   p.yaw = (p.yaw + (key(TurnLeft) - key(TurnRight)) * turn * dt + clamp(p.lookX, -1, 1)) % (Math.PI * 2);
@@ -131,34 +178,34 @@ function simulate(ctx, st, p, dt) {
   if (key(Jump) && p.grounded) p.velY = 5;
   p.velY -= 9.8 * dt;
   pos[1] += p.velY * dt;
-  p.grounded = !!floor && p.velY <= 0 && pos[1] <= floor.point[1];
-  if (p.grounded) { pos[1] = floor.point[1]; p.velY = 0; }
+  p.grounded = floor !== null && p.velY <= 0 && pos[1] <= floor.point[1];
+  if (floor && p.grounded) { pos[1] = floor.point[1]; p.velY = 0; }
   if (pos[1] < -25) { p.shield = 0; damage(st, null, p, 100); return; }
   p.cooldown = Math.max(0, p.cooldown - dt);
   if (key(Fire) && p.cooldown <= 0) shoot(ctx, st, p);
   p.motion = motion(p, moving, ix, iz);
 }
 
-function visual(ctx, root, name, muzzle) {
-  return { root, model: ctx.findEntityByName(name), muzzle: ctx.findEntityByName(muzzle), motion: 0, shots: 0, hits: 0, visible: true };
+function visual(ctx: ScriptContext, root: EntityId | null, name: string, muzzle: string): Avatar {
+  return { root, id: null, pos: null, model: ctx.findEntityByName(name), muzzle: ctx.findEntityByName(muzzle), motion: 0, shots: 0, hits: 0, visible: true };
 }
 
-function visible(ctx, view, show) {
+function visible(ctx: ScriptContext, view: Avatar, show: boolean) {
   if (view.visible === show) return;
   if (view.model) ctx.setActive(view.model, show);
   view.visible = show;
 }
 
-function showPlayer(ctx, view, p, dt, smooth) {
-  visible(ctx, view, !!p && p.hp > 0);
+function showPlayer(ctx: ScriptContext, view: Avatar, p: Pose | null | undefined, dt = 0, smooth = false) {
+  visible(ctx, view, (p?.hp ?? 0) > 0);
   if (!p) { view.id = null; view.pos = null; return; }
   if (view.id !== p.id) {
     view.id = p.id;
     view.shots = view.hits = 0;
     view.pos = null;
   }
-  const gap = view.pos && Math.hypot(...p.pos.map((n, i) => n - view.pos[i]));
-  view.pos = smooth && gap && gap < 2 ? p.pos.map((v, i) => view.pos[i] + (v - view.pos[i]) * Math.min(1, dt * 25)) : p.pos;
+  const delta = smooth && view.pos ? offset(p.pos, view.pos, -1) : null;
+  view.pos = delta && view.pos && Math.hypot(...delta) < 2 ? offset(view.pos, delta, Math.min(1, dt * 25)) : p.pos;
   if (view.root) ctx.setTransform(view.root, { position: view.pos, rotation: rotation(p.yaw), scale: [1, 1, 1] });
   if (view.model && view.motion !== p.motion) {
     ctx.setAnimatorInt(view.model, "Motion", p.motion);
@@ -167,7 +214,7 @@ function showPlayer(ctx, view, p, dt, smooth) {
 }
 
 export default {
-  onAwake(ctx) {
+  onAwake(this: Controller, ctx: ScriptContext) {
     this.game = globalThis.__tpsState = menu();
     this.local = visual(ctx, ctx.entity, "PlayerModel", "MuzzleParticles");
     this.remote = [1, 2, 3, 4, 5, 6, 7, 8].map(i => visual(ctx, ctx.findEntityByName("RemotePlayer_" + i), "RemotePlayerModel_" + i, "RemoteMuzzle_" + i));
@@ -177,19 +224,20 @@ export default {
     this.sfxShoot = ctx.findEntityByName("SfxShoot");
     this.sfxJump = ctx.findEntityByName("SfxJump");
     this.sfxHit = ctx.findEntityByName("SfxHit");
-    this.bullets = Array.from({ length: 9 }, (_, i) => ({ id: ctx.findEntityByName("PlayerBullet_" + i), life: 0 }));
+    this.bullets = Array.from({ length: 9 }, (_, i) => ({ id: ctx.findEntityByName("PlayerBullet_" + i), life: 0, pos: [0, 0, 0], velocity: [0, 0, 0], impact: null }));
     this.bulletIdx = this.muzzleTimer = 0;
   },
 
-  fire(ctx, p, view) {
+  fire(this: Controller, ctx: ScriptContext, p: Player, view: Avatar) {
+    if (!view.pos) return;
     const local = view === this.local;
     const bolt = this.bullets[this.bulletIdx++ % this.bullets.length];
     const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
     bolt.pos = [view.pos[0] + cy * 0.42 - sy * 1.1, view.pos[1] + 1.45, view.pos[2] - sy * 0.42 - cy * 1.1];
-    const delta = p.target.map((v, i) => v - bolt.pos[i]);
+    const delta = offset(p.target, bolt.pos, -1);
     const distance = Math.max(Math.hypot(...delta), 0.001);
     bolt.life = Math.min(0.18, distance / 165);
-    bolt.velocity = delta.map(n => n / bolt.life);
+    bolt.velocity = scaled(delta, 1 / bolt.life);
     bolt.impact = p.impact ? p.target : null;
     if (bolt.id) {
       const yaw = Math.atan2(-delta[0], -delta[2]);
@@ -204,7 +252,7 @@ export default {
     if (this.muzzleLight) ctx.setActive(this.muzzleLight, true);
   },
 
-  onUpdate(ctx, dt) {
+  onUpdate(this: Controller, ctx: ScriptContext, dt: number) {
     const st = this.game;
     if (st.phase === "playing" && st.role === "solo" && !st.command && ctx.input.wasActionJustPressed("Gameplay/Reset")) st.command = "restart";
     update(st, dt);
@@ -234,7 +282,7 @@ export default {
           ctx.playParticles3D(this.impactFx);
         }
       } else {
-        b.pos = b.pos.map((v, i) => v + b.velocity[i] * d);
+        b.pos = offset(b.pos, b.velocity, d);
         ctx.setPosition(b.id, b.pos);
       }
     }
@@ -249,8 +297,9 @@ export default {
     }
     this.preview = false;
     const me = st.players.find(p => p.id === st.me);
+    if (!me) return;
     // Keep each opponent's tint stable when an earlier seat disconnects.
-    const others = [];
+    const others: Player[] = [];
     for (const p of st.players) if (p !== me) others[(p.id || 4) - 1] = p;
     for (let i = 0; i < this.remote.length; i++) {
       const view = this.remote[i], p = others[i];

@@ -34,22 +34,19 @@ try {
     if (!lstatSync(player, { throwIfNoEntry: false })?.isFile()) throw new Error(`LAN-enabled me-player.exe missing: ${player}`);
     const runtime = findRuntime();
     if (!runtime || !lstatSync(runtime, { throwIfNoEntry: false })?.isFile()) throw new Error('Pass the Visual Studio x64 redistributable vcruntime140.dll with --runtime.');
+    execFileSync(process.execPath, [join(project, 'node_modules/typescript/bin/tsc'), '--noEmit'], { cwd: project, stdio: 'inherit' });
     mkdirSync(artifactRoot, { recursive: true });
     stage = mkdtempSync(join(artifactRoot, 'tps-arena-build-'));
     const source = join(stage, 'godot-tps-demo');
     const bundle = join(stage, 'TPSArena');
     const archive = join(stage, 'TPSArena.zip');
     mkdirSync(source);
-    for (const path of ['meproject.ron', 'assets', 'ProjectSettings', 'scripts']) {
-        const original = join(project, path);
-        if (path === 'scripts' && !lstatSync(original, { throwIfNoEntry: false })) continue;
-        cpSync(original, join(source, path), { recursive: true });
-    }
+    // Only runtime assets belong in the package. scripts/ contains editor declarations.
+    for (const path of ['meproject.ron', 'assets', 'ProjectSettings']) cpSync(join(project, path), join(source, path), { recursive: true });
     execFileSync(cli, ['build', source, '--target', 'windows', '--out', bundle], { cwd: stage, stdio: 'inherit' });
 
     // Native skinning resolves the original model and its import settings.
     cpSync(join(source, 'assets/Models'), join(bundle, 'assets/Models'), { recursive: true });
-    cpSync(join(source, 'assets/Scripts'), join(bundle, 'assets/Scripts'), { recursive: true });
     for (const path of ['ProjectSettings/EnvironmentSettings.ron', 'assets/Textures/experiment.hdr', 'assets/Textures/experiment.hdr.meta']) {
         const original = join(source, path);
         if (lstatSync(original, { throwIfNoEntry: false })) copyFileSync(original, join(bundle, path));
