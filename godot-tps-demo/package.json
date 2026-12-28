@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node generate-arena-map.mjs --check && node test-player-motion.mjs && node --test test-arena.mjs",
+    "build:windows": "node build-arena.mjs"
+  }
+}

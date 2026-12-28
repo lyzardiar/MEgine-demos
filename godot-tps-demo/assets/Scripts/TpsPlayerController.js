@@ -1,265 +1,275 @@
-// Godot TPS Demo - Player Controller (MEgine QuickJS BehaviourModule)
-// Motion values match the PlayerModel Animator in Main.mscene.ron.
+import { menu, damage, update, sync } from "./TpsArena.js";
+import { decide } from "./TpsBots.js";
+
+// Host input flags. Positions, scores, shot cadence and damage never come from a client.
+const Forward = 1, Back = 2, Left = 4, Right = 8, Jump = 16, Aim = 32, Fire = 64;
+const TurnLeft = 128, TurnRight = 256, Up = 512, Down = 1024;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const Motion = { Idle: 0, Run: 1, StrafeForward: 2, StrafeBack: 3, StrafeLeft: 4, StrafeRight: 5, JumpRise: 6, Fall: 7, AimCenter: 8, AimUp: 9, AimDown: 10 };
+
+function controls(ctx) {
+  const input = ctx.getInput();
+  const down = key => input.keysDown.includes(key);
+  const held = name => ctx.input.isActionPressed("Gameplay/" + name);
+  const aim = held("Aim") || down("ShiftLeft") || down("C");
+  let flags = 0;
+  if (held("MoveForward") || down("W")) flags |= Forward;
+  if (held("MoveBack") || down("S")) flags |= Back;
+  if (held("MoveLeft") || down("A")) flags |= Left;
+  if (held("MoveRight") || down("D")) flags |= Right;
+  if (ctx.input.wasActionJustPressed("Gameplay/Jump") || down("Space")) flags |= Jump;
+  if (aim) flags |= Aim;
+  if (held("PrimaryFire") || ctx.input.wasActionJustPressed("Gameplay/PrimaryFire") || down("F") || down("J") || input.keysPressed?.some(k => k === "F" || k === "J")) flags |= Fire;
+  if (held("OrbitLeft") || down("Q") || down("ArrowLeft")) flags |= TurnLeft;
+  if (held("OrbitRight") || down("E") || down("ArrowRight")) flags |= TurnRight;
+  if (down("ArrowUp")) flags |= Up;
+  if (down("ArrowDown")) flags |= Down;
+  const [dx, dy] = input.cursorDelta || [0, 0];
+  const sensitivity = aim ? 0.0017 : 0.0036;
+  return { flags, lookX: clamp(-dx * sensitivity, -1, 1), lookY: clamp(-dy * sensitivity, -1, 1) };
+}
+
+function motion(p, moving, ix, iz) {
+  if (!p.grounded) return p.velY > 0 ? Motion.JumpRise : Motion.Fall;
+  const aiming = p.aim || p.cooldown > 0;
+  if (moving) {
+    if (Math.abs(ix) > Math.abs(iz)) return ix < 0 ? Motion.StrafeLeft : Motion.StrafeRight;
+    if (iz < 0) return Motion.StrafeBack;
+    return aiming ? Motion.StrafeForward : Motion.Run;
+  }
+  if (!aiming) return Motion.Idle;
+  if (p.pitch > 0.24) return Motion.AimUp;
+  if (p.pitch < -0.24) return Motion.AimDown;
+  return Motion.AimCenter;
+}
+
+function rotation(yaw, pitch = 0) {
+  const cy = Math.cos(yaw * 0.5), sy = Math.sin(yaw * 0.5);
+  const cp = Math.cos(pitch * 0.5), sp = Math.sin(pitch * 0.5);
+  return [cy * sp, sy * cp, -sy * sp, cy * cp];
+}
+
+function camera(ctx, p) {
+  const blend = p.blend;
+  const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch);
+  const fwd = [-sy * cp, Math.sin(p.pitch), -cy * cp];
+  const shoulder = 0.72 - 0.22 * blend;
+  const pivot = [p.pos[0] + cy * shoulder, p.pos[1] + 1.95 - 0.25 * blend, p.pos[2] - sy * shoulder];
+  const distance = 3.1 - 0.8 * blend;
+  const obstruction = ctx.raycast3D(pivot, fwd.map(n => -n), distance, { excludeSelf: true });
+  const back = obstruction && Number.isFinite(obstruction.toi) ? Math.max(0.05, obstruction.toi - 0.2) : distance;
+  return { fwd, origin: pivot.map((v, i) => v - fwd[i] * back) };
+}
+
+// Remote pilots have no local physics body. Test a capsule made of three overlapping spheres,
+// shortening the ray at the first piece of cover between shooter and target.
+function shoot(ctx, st, p) {
+  const { origin, fwd } = camera(ctx, p);
+  const wall = ctx.raycast3D(origin, fwd, 95, { excludeSelf: true });
+  let nearest = wall ? (wall.toi ?? Math.hypot(...wall.point.map((n, i) => n - origin[i]))) : 95, target = null;
+  for (const other of st.players) {
+    if (other === p || other.hp <= 0) continue;
+    const dx = other.pos[0] - origin[0], dz = other.pos[2] - origin[2];
+    for (const height of [0.48, 1, 1.52]) {
+      const dy = other.pos[1] + height - origin[1];
+      const t = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+      const h = 0.48 ** 2 - (dx * dx + dy * dy + dz * dz - t * t);
+      if (t <= 0 || h < 0) continue;
+      const entry = Math.max(0, t - Math.sqrt(h));
+      if (entry < nearest) { nearest = entry; target = other; }
+    }
+  }
+  p.target = origin.map((v, i) => v + fwd[i] * nearest);
+  p.impact = nearest < 95;
+  // A camera peeking over a crate must not let the weapon fire through it.
+  const shoulder = [p.pos[0] + Math.cos(p.yaw) * 0.42, p.pos[1] + 1.45, p.pos[2] - Math.sin(p.yaw) * 0.42];
+  const path = p.target.map((v, i) => v - shoulder[i]);
+  const length = Math.hypot(...path);
+  if (length > 0.001) {
+    const cover = ctx.raycast3D(shoulder, path.map(n => n / length), length, { excludeSelf: true });
+    if (cover) { p.target = cover.point; p.impact = true; target = null; }
+  }
+  p.cooldown = 0.32;
+  p.shots++;
+  p.shield = 0;
+  if (target) damage(st, p, target, 25);
+}
+
+function simulate(ctx, st, p, dt) {
+  if (p.hp <= 0) return;
+  const bot = st.role === "solo" && p.id !== 0;
+  if (bot) {
+    const action = decide(ctx, st, p, dt);
+    p.flags = (action.forward ? Forward : 0) | (action.side < 0 ? Left : action.side > 0 ? Right : 0) | (action.aim ? Aim : 0) | (action.fire ? Fire : 0);
+    p.lookX = action.lookX || 0;
+    p.lookY = action.lookY || 0;
+  }
+  const flags = p.flags | (p.tapped & (Jump | Fire));
+  p.tapped = 0;
+  const key = flag => +(!!(flags & flag));
+  p.aim = !!key(Aim);
+  p.blend += (+p.aim - p.blend) * Math.min(1, dt * 12);
+  const turn = p.aim ? 0.72 : 1.85;
+  p.yaw = (p.yaw + (key(TurnLeft) - key(TurnRight)) * turn * dt + clamp(p.lookX, -1, 1)) % (Math.PI * 2);
+  p.pitch = clamp(p.pitch + (key(Up) - key(Down)) * (p.aim ? 0.62 : 1.2) * dt + clamp(p.lookY, -1, 1), -0.78, 0.95);
+  p.lookX = p.lookY = 0;
+  const ix = key(Right) - key(Left), iz = key(Forward) - key(Back);
+  const mag = Math.hypot(ix, iz);
+  const pos = p.pos;
+  let moving = false;
+  if (mag && dt > 0) {
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+    const dx = (cy * ix - sy * iz) / mag, dz = (-sy * ix - cy * iz) / mag;
+    const step = (bot ? 3.25 : 6.5) * dt;
+    if (!ctx.raycast3D([pos[0], pos[1] + 0.9, pos[2]], [dx, 0, dz], step + 0.45, { excludeSelf: true })) {
+      pos[0] += dx * step;
+      pos[2] += dz * step;
+      moving = true;
+    }
+  }
+  const floor = ctx.raycast3D([pos[0], pos[1] + 1, pos[2]], [0, -1, 0], 1.6, { excludeSelf: true });
+  if (key(Jump) && p.grounded) p.velY = 5;
+  p.velY -= 9.8 * dt;
+  pos[1] += p.velY * dt;
+  p.grounded = !!floor && p.velY <= 0 && pos[1] <= floor.point[1];
+  if (p.grounded) { pos[1] = floor.point[1]; p.velY = 0; }
+  if (pos[1] < -25) { p.shield = 0; damage(st, null, p, 100); return; }
+  p.cooldown = Math.max(0, p.cooldown - dt);
+  if (key(Fire) && p.cooldown <= 0) shoot(ctx, st, p);
+  p.motion = motion(p, moving, ix, iz);
+}
+
+function visual(ctx, root, name, muzzle) {
+  return { root, model: ctx.findEntityByName(name), muzzle: ctx.findEntityByName(muzzle), motion: 0, shots: 0, hits: 0, visible: true };
+}
+
+function visible(ctx, view, show) {
+  if (view.visible === show) return;
+  if (view.model) ctx.setActive(view.model, show);
+  view.visible = show;
+}
+
+function showPlayer(ctx, view, p, dt, smooth) {
+  visible(ctx, view, !!p && p.hp > 0);
+  if (!p) { view.id = null; view.pos = null; return; }
+  if (view.id !== p.id) {
+    view.id = p.id;
+    view.shots = view.hits = 0;
+    view.pos = null;
+  }
+  const gap = view.pos && Math.hypot(...p.pos.map((n, i) => n - view.pos[i]));
+  view.pos = smooth && gap && gap < 2 ? p.pos.map((v, i) => view.pos[i] + (v - view.pos[i]) * Math.min(1, dt * 25)) : p.pos;
+  if (view.root) ctx.setTransform(view.root, { position: view.pos, rotation: rotation(p.yaw), scale: [1, 1, 1] });
+  if (view.model && view.motion !== p.motion) {
+    ctx.setAnimatorInt(view.model, "Motion", p.motion);
+    view.motion = p.motion;
+  }
+}
 
 export default {
   onAwake(ctx) {
-    this.spawnPos = [64.82, -1.20, 78.76];
-    this.pos = [64.82, -1.20, 78.76];
-    this.velY = 0.0;
-    this.grounded = true;
-    this.yaw = 0.42;
-    this.pitch = -0.10;
-    this.aimBlend = 0.0;
-    this.fireCd = 0.0;
-    this.muzzleTimer = 0.0;
-    this.shake = 0.0;
-    this.bulletIdx = 0;
-    this.bullets = [];
-
-    for (let i = 0; i < 6; i++) {
-      this.bullets.push({
-        id: ctx.findEntityByName("PlayerBullet_" + i),
-        active: false,
-        pos: [0, -100, 0],
-        dir: [0, 0, -1],
-        life: 0,
-      });
-    }
-
-    this.modelId = ctx.findEntityByName("PlayerModel");
-    this.motion = Motion.Idle;
+    this.game = globalThis.__tpsState = menu();
+    this.local = visual(ctx, ctx.entity, "PlayerModel", "MuzzleParticles");
+    this.remote = [1, 2, 3, 4, 5, 6, 7, 8].map(i => visual(ctx, ctx.findEntityByName("RemotePlayer_" + i), "RemotePlayerModel_" + i, "RemoteMuzzle_" + i));
     this.camId = ctx.findEntityByName("MainCamera");
-    this.camPos = [64.82, 0.75, 81.86];
-    this.muzzleLightId = ctx.findEntityByName("MuzzleFlashLight");
-    this.muzzleFxId = ctx.findEntityByName("MuzzleParticles");
-    this.impactFxId = ctx.findEntityByName("BulletImpactSparks");
-    this.sfxShootId = ctx.findEntityByName("SfxShoot");
-    this.sfxJumpId = ctx.findEntityByName("SfxJump");
-    this.sfxHitId = ctx.findEntityByName("SfxHit");
-
-    globalThis.__tpsState = {
-      playerPos: [this.pos[0], this.pos[1], this.pos[2]],
-      playerHp: 100,
-      kills: 0,
-      activeRobots: 4,
-      aiming: false,
-      hitMarker: 0.0,
-      resetSeq: 0,
-      pendingHitRobot: null,
-      robotIds: [
-        ctx.findEntityByName("RedRobot_1"),
-        ctx.findEntityByName("RedRobot_2"),
-        ctx.findEntityByName("RedRobot_3"),
-        ctx.findEntityByName("RedRobot_4"),
-      ],
-    };
+    this.muzzleLight = ctx.findEntityByName("MuzzleFlashLight");
+    this.impactFx = ctx.findEntityByName("BulletImpactSparks");
+    this.sfxShoot = ctx.findEntityByName("SfxShoot");
+    this.sfxJump = ctx.findEntityByName("SfxJump");
+    this.sfxHit = ctx.findEntityByName("SfxHit");
+    this.bullets = Array.from({ length: 9 }, (_, i) => ({ id: ctx.findEntityByName("PlayerBullet_" + i), life: 0 }));
+    this.bulletIdx = this.muzzleTimer = 0;
   },
 
-  reset(ctx) {
-    this.pos = [this.spawnPos[0], this.spawnPos[1], this.spawnPos[2]];
-    this.velY = 0.0;
-    this.grounded = true;
-    this.yaw = 0.42;
-    this.pitch = -0.10;
-    this.fireCd = 0.0;
-    if (globalThis.__tpsState) {
-      globalThis.__tpsState.playerHp = 100;
-      globalThis.__tpsState.kills = 0;
-      globalThis.__tpsState.activeRobots = 4;
-      globalThis.__tpsState.hitMarker = 0.0;
-      globalThis.__tpsState.resetSeq += 1;
+  fire(ctx, p, view) {
+    const local = view === this.local;
+    const bolt = this.bullets[this.bulletIdx++ % this.bullets.length];
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+    bolt.pos = [view.pos[0] + cy * 0.42 - sy * 1.1, view.pos[1] + 1.45, view.pos[2] - sy * 0.42 - cy * 1.1];
+    const delta = p.target.map((v, i) => v - bolt.pos[i]);
+    const distance = Math.max(Math.hypot(...delta), 0.001);
+    bolt.life = Math.min(0.18, distance / 165);
+    bolt.velocity = delta.map(n => n / bolt.life);
+    bolt.impact = p.impact ? p.target : null;
+    if (bolt.id) {
+      const yaw = Math.atan2(-delta[0], -delta[2]);
+      const pitch = Math.atan2(delta[1], Math.hypot(delta[0], delta[2]));
+      ctx.setActive(bolt.id, true);
+      ctx.setTransform(bolt.id, { position: bolt.pos, rotation: rotation(yaw, pitch), scale: [0.085, 0.085, 0.38] });
     }
-    ctx.setPosition(ctx.entity, this.pos);
-    this.setMotion(ctx, Motion.Idle);
-  },
-
-  setMotion(ctx, motion) {
-    if (!this.modelId || this.motion === motion) return;
-    ctx.setAnimatorInt(this.modelId, "Motion", motion);
-    this.motion = motion;
-  },
-
-  pickMotion(moving, ix, iz, aiming) {
-    if (!this.grounded) return this.velY > 0 ? Motion.JumpRise : Motion.Fall;
-    if (moving) {
-      if (Math.abs(ix) > Math.abs(iz)) return ix < 0 ? Motion.StrafeLeft : Motion.StrafeRight;
-      if (iz < 0) return Motion.StrafeBack;
-      return aiming ? Motion.StrafeForward : Motion.Run;
-    }
-    if (!aiming) return Motion.Idle;
-    if (this.pitch > 0.24) return Motion.AimUp;
-    if (this.pitch < -0.24) return Motion.AimDown;
-    return Motion.AimCenter;
-  },
-
-  quatFromYawPitch(yaw, pitch) {
-    const cy = Math.cos(yaw * 0.5), sy = Math.sin(yaw * 0.5);
-    const cp = Math.cos(pitch * 0.5), sp = Math.sin(pitch * 0.5);
-    return [cy * sp, sy * cp, -sy * sp, cy * cp];
-  },
-
-  fire(ctx) {
-    const b = this.bullets[this.bulletIdx];
-    this.bulletIdx = (this.bulletIdx + 1) % this.bullets.length;
-    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const fwd = [-sy * cp, sp, -cy * cp];
-    const muzzle = [this.pos[0] + cy * 0.35 + fwd[0] * 0.9, this.pos[1] + 1.45, this.pos[2] - sy * 0.35 + fwd[2] * 0.9];
-    const hit = ctx.raycast3D(this.camPos, fwd, 95.0, { excludeSelf: true });
-    let target = [this.camPos[0] + fwd[0] * 60, this.camPos[1] + fwd[1] * 60, this.camPos[2] + fwd[2] * 60];
-    if (hit) {
-      target = [hit.point[0], hit.point[1], hit.point[2]];
-      if (this.impactFxId) {
-        ctx.setPosition(this.impactFxId, target);
-        ctx.playParticles3D(this.impactFxId);
-      }
-      const st = globalThis.__tpsState;
-      if (st && hit.entity && st.robotIds.some(id => id && id.lo === hit.entity.lo && id.hi === hit.entity.hi)) {
-        st.pendingHitRobot = hit.entity;
-        st.hitMarker = 0.25;
-        if (this.sfxHitId) ctx.audio.playOneShot2D(this.sfxHitId, 0.7);
-      }
-    }
-    const dx = target[0] - muzzle[0], dy = target[1] - muzzle[1], dz = target[2] - muzzle[2];
-    const len = Math.max(Math.hypot(dx, dy, dz), 0.001);
-    b.active = true;
-    b.pos = muzzle;
-    b.dir = [dx / len, dy / len, dz / len];
-    b.life = Math.min(1.6, len / 20.0 + 0.05);
-    if (b.id) {
-      ctx.setActive(b.id, true);
-      ctx.setPosition(b.id, b.pos);
-    }
-    this.fireCd = 0.4;
+    if (view.muzzle) ctx.playParticles3D(view.muzzle);
+    if (this.sfxShoot) ctx.audio.playOneShot2D(this.sfxShoot, local ? 0.65 : 0.22);
+    if (!local) return;
     this.muzzleTimer = 0.06;
-    this.shake = 0.22;
-    if (this.muzzleLightId) ctx.setActive(this.muzzleLightId, true);
-    if (this.muzzleFxId) ctx.playParticles3D(this.muzzleFxId);
-    if (this.sfxShootId) ctx.audio.playOneShot2D(this.sfxShootId, 0.65);
+    if (this.muzzleLight) ctx.setActive(this.muzzleLight, true);
   },
 
   onUpdate(ctx, dt) {
+    const st = this.game;
+    if (st.phase === "playing" && st.role === "solo" && !st.command && ctx.input.wasActionJustPressed("Gameplay/Reset")) st.command = "restart";
+    update(st, dt);
+    const input = st.phase === "playing" && !st.unlock ? controls(ctx) : { flags: 0, lookX: 0, lookY: 0 };
     const d = Math.min(dt, 0.05);
-    const inp = ctx.getInput();
-    const down = (k) => inp.keysDown.includes(k);
-    const st = globalThis.__tpsState;
-
-    if (ctx.input.wasActionJustPressed("Gameplay/Reset") || down("R") || (st && st.playerHp <= 0)) {
-      this.reset(ctx);
-      return;
-    }
-
-    // Orbit camera
-    const orbitSpeed = 1.85;
-    if (ctx.input.isActionPressed("Gameplay/OrbitLeft") || down("Q") || down("ArrowLeft")) this.yaw += orbitSpeed * d;
-    if (ctx.input.isActionPressed("Gameplay/OrbitRight") || down("E") || down("ArrowRight")) this.yaw -= orbitSpeed * d;
-    if (down("ArrowUp")) this.pitch += 1.2 * d;
-    if (down("ArrowDown")) this.pitch -= 1.2 * d;
-    if (this.pitch < -0.78) this.pitch = -0.78;
-    if (this.pitch > 0.95) this.pitch = 0.95;
-
-    // Movement
-    let ix = 0, iz = 0;
-    if (ctx.input.isActionPressed("Gameplay/MoveForward") || down("W")) iz += 1;
-    if (ctx.input.isActionPressed("Gameplay/MoveBack") || down("S")) iz -= 1;
-    if (ctx.input.isActionPressed("Gameplay/MoveLeft") || down("A")) ix -= 1;
-    if (ctx.input.isActionPressed("Gameplay/MoveRight") || down("D")) ix += 1;
-    const mag = Math.hypot(ix, iz);
-    let moving = false;
-    if (mag > 0.001 && d > 0) {
-      ix /= mag;
-      iz /= mag;
-      const moveSpeed = 6.5;
-      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-      const dx = (cy * ix - sy * iz) * moveSpeed * d;
-      const dz = (-sy * ix - cy * iz) * moveSpeed * d;
-      const wallRay = ctx.raycast3D([this.pos[0], this.pos[1] + 0.9, this.pos[2]], [dx / Math.max(Math.hypot(dx, dz), 1e-5), 0, dz / Math.max(Math.hypot(dx, dz), 1e-5)], Math.hypot(dx, dz) + 0.45, { excludeSelf: true });
-      if (!wallRay) {
-        this.pos[0] += dx;
-        this.pos[2] += dz;
-        moving = dx !== 0 || dz !== 0;
+    if (st.phase === "playing" && st.role !== "client") {
+      for (const p of st.players) {
+        if (p.id === 0) Object.assign(p, input);
+        simulate(ctx, st, p, d);
+        if (st.phase !== "playing") break;
       }
     }
-
-    // Gravity & ground snap via raycast3D
-    const groundHit = ctx.raycast3D([this.pos[0], this.pos[1] + 1.0, this.pos[2]], [0, -1, 0], 1.6, { excludeSelf: true });
-    if ((ctx.input.wasActionJustPressed("Gameplay/Jump") || down("Space")) && this.grounded) {
-      this.velY = 5.0;
-      if (this.sfxJumpId) ctx.audio.playOneShot2D(this.sfxJumpId, 0.55);
+    sync(st, input);
+    const playing = st.phase === "playing";
+    if (playing && !st.unlock) ctx.setPointerLock?.(true);
+    if (this.muzzleTimer > 0 && (!playing || (this.muzzleTimer -= d) <= 0)) {
+      if (this.muzzleLight) ctx.setActive(this.muzzleLight, false);
+      this.muzzleTimer = 0;
     }
-    this.velY -= 9.8 * d;
-    this.pos[1] += this.velY * d;
-    this.grounded = !!groundHit && this.velY <= 0 && this.pos[1] <= groundHit.point[1];
-    if (this.grounded) {
-      this.pos[1] = groundHit.point[1];
-      this.velY = 0;
-    }
-    if (this.pos[1] < -25.0) {
-      this.reset(ctx);
-      return;
-    }
-
-    const bodyQ = this.quatFromYawPitch(this.yaw, 0);
-    ctx.setTransform(ctx.entity, { position: this.pos, rotation: bodyQ, scale: [1, 1, 1] });
-
-    // Aim & fire
-    const aiming = ctx.input.isActionPressed("Gameplay/Aim") || down("ShiftLeft") || down("C");
-    const targetBlend = aiming ? 1.0 : 0.0;
-    this.aimBlend += (targetBlend - this.aimBlend) * Math.min(1, d * 12);
-    if (this.fireCd > 0) this.fireCd -= d;
-    if ((ctx.input.isActionPressed("Gameplay/PrimaryFire") || down("F") || down("J")) && this.fireCd <= 0) {
-      this.fire(ctx);
-    }
-    this.setMotion(ctx, this.pickMotion(moving, ix, iz, aiming || this.fireCd > 0));
-    if (this.muzzleTimer > 0) {
-      this.muzzleTimer -= d;
-      if (this.muzzleTimer <= 0 && this.muzzleLightId) ctx.setActive(this.muzzleLightId, false);
-    }
-    if (this.shake > 0) this.shake = Math.max(0, this.shake - d * 1.4);
-
-    // Update pooled plasma bolts (20 m/s)
-    for (let i = 0; i < this.bullets.length; i++) {
-      const b = this.bullets[i];
-      if (!b.active) continue;
-      b.life -= d;
-      b.pos[0] += b.dir[0] * 20.0 * d;
-      b.pos[1] += b.dir[1] * 20.0 * d;
-      b.pos[2] += b.dir[2] * 20.0 * d;
-      if (b.life <= 0) {
-        b.active = false;
-        if (b.id) ctx.setActive(b.id, false);
-      } else if (b.id) {
+    for (const b of this.bullets) {
+      if (!b.id || b.life <= 0) continue;
+      if (!playing || (b.life -= d) <= 0) {
+        b.life = 0;
+        ctx.setActive(b.id, false);
+        if (playing && b.impact && this.impactFx) {
+          ctx.setPosition(this.impactFx, b.impact);
+          ctx.playParticles3D(this.impactFx);
+        }
+      } else {
+        b.pos = b.pos.map((v, i) => v + b.velocity[i] * d);
         ctx.setPosition(b.id, b.pos);
       }
     }
-
-    // Over-the-shoulder camera
-    if (this.camId) {
-      const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
-      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-      const right = [cy, 0, -sy];
-      const back = [sy * cp, -sp, cy * cp];
-      const shoulder = 0.72 - 0.22 * this.aimBlend;
-      const height = 1.95 - 0.25 * this.aimBlend;
-      const dist = 3.1 - 0.8 * this.aimBlend;
-      const sOff = this.shake * Math.sin(ctx.time.elapsed * 55.0) * 0.12;
-      this.camPos = [
-        this.pos[0] + right[0] * shoulder + back[0] * dist + sOff,
-        this.pos[1] + height + back[1] * dist + sOff,
-        this.pos[2] + right[2] * shoulder + back[2] * dist,
-      ];
-      ctx.setTransform(this.camId, {
-        position: this.camPos,
-        rotation: this.quatFromYawPitch(this.yaw, this.pitch),
-        scale: [1, 1, 1],
-      });
+    if (!playing) {
+      if (this.preview) return;
+      this.preview = true;
+      this.local.id = null;
+      for (const view of this.remote) showPlayer(ctx, view, null);
+      showPlayer(ctx, this.local, { id: -1, pos: [64.82, -1.2, 78.76], yaw: 0.42, hp: 100, motion: 0 });
+      if (this.camId) ctx.setTransform(this.camId, { position: [64.90, 1.05948, 82.1], rotation: rotation(0.42, -0.1), scale: [1, 1, 1] });
+      return;
     }
-
-    if (st) {
-      st.playerPos = [this.pos[0], this.pos[1], this.pos[2]];
-      st.aiming = aiming;
-      if (st.hitMarker > 0) st.hitMarker = Math.max(0, st.hitMarker - d);
+    this.preview = false;
+    const me = st.players.find(p => p.id === st.me);
+    // Keep each opponent's tint stable when an earlier seat disconnects.
+    const others = [];
+    for (const p of st.players) if (p !== me) others[(p.id || 4) - 1] = p;
+    for (let i = 0; i < this.remote.length; i++) {
+      const view = this.remote[i], p = others[i];
+      const newOpponent = p && view.id !== p.id;
+      showPlayer(ctx, view, p, d, st.role === "client");
+      if (p && p.shots > view.shots && !(newOpponent && st.role === "client")) this.fire(ctx, p, view);
+      if (p) view.shots = p.shots;
     }
+    if (me.motion === Motion.JumpRise && this.local.motion !== Motion.JumpRise && this.sfxJump) ctx.audio.playOneShot2D(this.sfxJump, 0.55);
+    showPlayer(ctx, this.local, me, d, false);
+    if (me.shots > this.local.shots) this.fire(ctx, me, this.local);
+    this.local.shots = me.shots;
+    st.hitMarker = Math.max(0, st.hitMarker - dt);
+    if (me.hits > this.local.hits) {
+      st.hitMarker = 0.25;
+      if (this.sfxHit) ctx.audio.playOneShot2D(this.sfxHit, 0.7);
+    }
+    this.local.hits = me.hits;
+    st.aiming = me.aim;
+    if (this.camId) ctx.setTransform(this.camId, { position: camera(ctx, me).origin, rotation: rotation(me.yaw, me.pitch), scale: [1, 1, 1] });
   },
 };

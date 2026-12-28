@@ -158,7 +158,7 @@ for (const [name, clipName] of expectedClips) {
   }
 }
 
-const behaviour = (await import('data:text/javascript;base64,' + read(scriptPath).toString('base64'))).default;
+const behaviour = (await import('./' + scriptPath)).default;
 const reached = new Set(['Idle']);
 
 function start() {
@@ -167,7 +167,7 @@ function start() {
   const calls = [];
   let active = 'Idle';
   let floor = numbers(root.translation)[1];
-  let input;
+  let input = { keys: [], actions: [], justPressed: [] };
   const ctx = {
     entity: id.PlayerRoot,
     findEntityByName: name => id[name],
@@ -198,7 +198,9 @@ function start() {
     time: { elapsed: 0 },
   };
   instance.onAwake(ctx);
-  return { instance, calls, get active() { return active; }, step({ keys = [], actions = [], justPressed = [], wall = false, ground = floor } = {}) {
+  instance.game.command = 'start';
+  instance.onUpdate(ctx, 0);
+  return { get instance() { return instance.game.players[0]; }, calls, get active() { return active; }, step({ keys = [], actions = [], justPressed = [], wall = false, ground = floor } = {}) {
     input = { keys, actions, justPressed, wall };
     floor = ground;
     ctx.time.elapsed += 1 / 60;
@@ -265,11 +267,12 @@ for (let frame = 0; frame < 120 && fire.active !== 'Idle'; frame++) fire.step();
 assert.equal(fire.active, 'Idle');
 
 const reset = start();
+const spawnPos = reset.instance.pos.slice();
 reset.step({ keys: ['Space'] });
 assert.equal(reset.active, 'Jump Rise');
 reset.step({ justPressed: ['Gameplay/Reset'] });
 assert.equal(reset.active, 'Idle');
-assert.deepEqual(reset.instance.pos, reset.instance.spawnPos);
+assert.deepEqual(reset.instance.pos, spawnPos);
 
 assert.deepEqual(reached, new Set(expectedClips.keys()));
 console.log('TPS motion checks passed for all 11 animator states.');
