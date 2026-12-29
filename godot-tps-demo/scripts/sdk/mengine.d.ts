@@ -834,11 +834,12 @@ export interface ScriptFieldTypes {
 }
 type ScriptFieldDefaults = Omit<ScriptFieldTypes, "entity" | "asset"> & {
   entity: number | null;
-  asset: Partial<ScriptAssetRef> | null;
 };
-export type ScriptFieldSchema = {
-  [K in keyof ScriptFieldTypes]: {type: K; default?: ScriptFieldDefaults[K]}
-}[keyof ScriptFieldTypes];
+type TypedAssetFieldDefault = {guid: string; path?: string} | {guid?: null; path?: ""} | null;
+export type ScriptFieldSchema =
+  | {[K in keyof ScriptFieldDefaults]: {type: K; default?: ScriptFieldDefaults[K]; dataSchema?: never}}[keyof ScriptFieldDefaults]
+  | {type: "asset"; default?: Partial<ScriptAssetRef> | null; dataSchema?: never}
+  | {type: "asset"; dataSchema: string; default?: TypedAssetFieldDefault};
 interface BehaviourHooks {
   onAwake?(ctx: ScriptContext): void;
   onEnable?(ctx: ScriptContext): void;
@@ -1023,10 +1024,11 @@ type BehaviourFieldDecorator<Field> = <This extends Behaviour, Value extends Fie
 /** Mark the default TypeScript export as an MEngine component. */
 export declare const component: BehaviourClassDecorator & (() => BehaviourClassDecorator);
 
-/** Expose an instance field to the Inspector. A default initializer must be a literal. */
+/** Expose an instance field to the Inspector. A default initializer must be a literal. An assigned typed asset needs a GUID. */
 export declare const serializeField: BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>
   & (() => BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>)
-  & (<K extends keyof ScriptFieldTypes>(kind: K) => BehaviourFieldDecorator<ScriptFieldTypes[K]>);
+  & (<K extends keyof ScriptFieldTypes>(kind: K) => BehaviourFieldDecorator<ScriptFieldTypes[K]>)
+  & ((kind: "asset", dataSchema: string) => BehaviourFieldDecorator<ScriptAssetRef | TypedAssetFieldDefault>);
 
 // TypeUuid: 126710003879706243768013554754860987519 | schema v1 | size=48B align=4B pod=true
 export interface LocalTransform {
