@@ -1,0 +1,1 @@
+(schema_version:2,guid:((17,61,166,179,61,61,68,186,152,95,42,50,103,173,27,206)),importer:Audio,texture:(srgb:true,normal_map:false,generate_mips:true,max_size:4096),audio:(load_type:Streaming,force_to_mono:false,preload_audio_data:true))
