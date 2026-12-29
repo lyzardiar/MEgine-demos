@@ -218,17 +218,19 @@ export type ScriptCapsuleOverlapHit2D = Readonly<{
   isSensor: boolean;
 }>;
 
-export interface ScriptRayOptions3D {
+export interface ScriptShapeQueryOptions3D {
   /** Unsigned 32-bit target-layer mask. Defaults to 0xffffffff. */
   layerMask?: number;
   includeSensors?: boolean;
   includeSolids?: boolean;
-  /** An inside origin reports toi = 0 when true, or the exit surface when false. Defaults to true. */
-  solid?: boolean;
   /** In a component callback, exclude ctx.entity. ME uses the same current callback owner. */
   excludeSelf?: boolean;
   /** Optional explicit exclusion. With excludeSelf, this must identify the same entity. */
   excludeEntity?: EntityId | null;
+}
+export interface ScriptRayOptions3D extends ScriptShapeQueryOptions3D {
+  /** An inside origin reports toi = 0 when true, or the exit surface when false. Defaults to true. */
+  solid?: boolean;
 }
 export type ScriptRayHit3D = Readonly<{
   entity: EntityId;
@@ -236,6 +238,22 @@ export type ScriptRayHit3D = Readonly<{
   point: Readonly<ScriptVec3>;
   normal: Readonly<ScriptVec3>;
   isSensor: boolean;
+}>;
+export type ScriptQueryShape3D =
+  | Readonly<{ kind: "box"; halfExtents: Readonly<ScriptVec3> }>
+  | Readonly<{ kind: "sphere"; radius: number }>
+  | Readonly<{ kind: "capsule"; halfHeight: number; radius: number; axis?: "x" | "y" | "z" }>;
+export type ScriptOverlapHit3D = Readonly<{ entity: EntityId; isSensor: boolean }>;
+export type ScriptShapeCastHit3D = ScriptOverlapHit3D & Readonly<{
+  distance: number;
+  center: Readonly<ScriptVec3>;
+  point: Readonly<ScriptVec3>;
+  normal: Readonly<ScriptVec3>;
+}>;
+export type ScriptCharacterMovement3D = Readonly<{
+  translation: Readonly<ScriptVec3>;
+  grounded: boolean;
+  slidingDownSlope: boolean;
 }>;
 /** A copied event ID can outlive its entity. Host reads return null and writes ignore an absent target. */
 export type ScriptCollisionEvent3D = Readonly<{
@@ -399,7 +417,22 @@ export interface ScriptPhysics2D {
   clearOneWayPassThrough(actorEntityId: EntityId): void;
 }
 
+export interface ScriptPrefabSpawnOptions {
+  readonly parent?: EntityId | null;
+  /** Offset added to the root's authored local position. */
+  readonly offset?: ScriptVec3;
+}
+export type ScriptEntityCommandResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+export type ScriptPrefabSpawnRequest = { readonly ok: true; readonly requestId: number } | Extract<ScriptEntityCommandResult, { readonly ok: false }>;
+export type ScriptPrefabSpawnResult = { readonly ok: true; readonly entity: EntityId } | Extract<ScriptEntityCommandResult, { readonly ok: false }>;
+
 export interface ScriptHostApi {
+  /** Queue a project-relative .prefab.ron source in native Play. The callback must complete successfully. */
+  instantiatePrefab(path: string, options?: ScriptPrefabSpawnOptions): ScriptPrefabSpawnRequest;
+  /** Read a recent prefab spawn result after a lifecycle synchronization. Pending and expired requests return null. */
+  getPrefabSpawnResult(requestId: number): ScriptPrefabSpawnResult | null;
+  /** Queue removal of an entity and its descendants in native Play. In a component callback, an omitted target means self. */
+  destroyEntity(target?: EntityId): ScriptEntityCommandResult;
   readonly physics2d: ScriptPhysics2D;
   resizeRenderTexture(rt: string | ScriptAssetRef | EntityId, width: number, height: number): void;
   getRenderTextureSize(rt?: string | ScriptAssetRef | EntityId): readonly [number, number] | null;
@@ -434,6 +467,10 @@ export interface ScriptHostApi {
   };
   /** Query during a callback. Direction is normalized and toi is measured in world units. By default only solid targets are included. */
   raycast3D(origin: Readonly<ScriptVec3>, direction: Readonly<ScriptVec3>, maxDistance: number, options?: ScriptRayOptions3D): ScriptRayHit3D | null;
+  /** Native. Sweep at a fixed quaternion orientation [x, y, z, w]. Distance is in world units. Initial overlaps hit at zero. */
+  shapeCast3D(shape: ScriptQueryShape3D, origin: Readonly<ScriptVec3>, rotation: readonly [number, number, number, number], direction: Readonly<ScriptVec3>, maxDistance: number, options?: ScriptShapeQueryOptions3D): ScriptShapeCastHit3D | null;
+  /** Native. Return intersecting colliders in scene order at the supplied pose. */
+  overlapShape3D(shape: ScriptQueryShape3D, origin: Readonly<ScriptVec3>, rotation: readonly [number, number, number, number], options?: ScriptShapeQueryOptions3D): readonly ScriptOverlapHit3D[];
   /** Refresh the main Game view's Canvas geometry for this callback, including staged setText writes. */
   forceUpdateCanvases(): CanvasLayoutFlushResult;
   /** Return the last published Game Canvas hits, front to back, at a physical window pixel. */
@@ -468,6 +505,10 @@ export interface ScriptHostApi {
   /** Stage an unsigned integer 0..0xffffffff. Published on callback success, and used by physics at the next sync. */
   setSpotLight(target: EntityId | null, light: { innerAngleDeg: number; outerAngleDeg: number; color: [number, number, number] }): void;
   setCollisionMask3D(target: EntityId | null, mask: number): void;
+  /** Native. Stage world-space displacement for an enabled kinematic character. Requests add up before the next fixed step. */
+  moveCharacter3D(target: EntityId | null, displacement: Readonly<ScriptVec3>): void;
+  /** Native. Read the translation and grounding from the last fixed step. Omit the target for the callback owner. */
+  getCharacterMovement3D(target?: EntityId | null): ScriptCharacterMovement3D | null;
   getInput(): ScriptInputSample;
   /** Request relative mouse input and a hidden cursor for this frame in a focused desktop Player. Call from onUpdate. */
   setPointerLock(enabled: boolean): void;
@@ -657,7 +698,28 @@ export interface ScriptGlobalHostApi extends ScriptHostApi {
   stopParticles3D(target: EntityId): ParticlePlaybackResult3D;
 }
 
+/** Bounded JSON data copied across script domains. The UTF-8 encoding can use up to 4096 bytes, 128 values and depth 8. */
+export type ScriptMessageData = null | boolean | number | string | readonly ScriptMessageData[] | { readonly [key: string]: ScriptMessageData };
+
+export interface ScriptEvent {
+  readonly source: EntityId;
+  readonly sourceSlotId: number;
+  readonly name: string;
+  readonly data: ScriptMessageData;
+}
+
+export interface ScriptTimerEvent {
+  readonly id: number;
+  readonly data: ScriptMessageData;
+}
+
 export interface ScriptContext extends ScriptHostApi {
+  /** Stage an event for a registered slot in this Play session. A successful callback publishes it for the next Update. Both slots must still be enabled at delivery. Names use 1–64 ASCII letters, digits, dots, underscores or hyphens. */
+  sendEvent(target: EntityId, slotId: number, name: string, data?: ScriptMessageData): boolean;
+  /** Stage a timer owned by this slot. Delay is 0–3600 simulated seconds and must be positive for a repeating timer. It fires before onUpdate, at most once per Update. Disabled or removed slots lose their timers. */
+  setTimer(delaySeconds: number, repeat?: boolean, data?: ScriptMessageData): number | null;
+  /** Stage cancellation of a timer owned by this slot. */
+  cancelTimer(id: number): boolean;
   /** Start or restart the callback entity's 3D emitter, or supply a target. */
   playParticles3D(target?: EntityId): ParticlePlaybackResult3D;
   /** Stop emission and clear live 3D particles on the next fixed step. */
@@ -686,6 +748,8 @@ export interface ScriptContext extends ScriptHostApi {
   setImageFillAmount(target: EntityId | null, amount: number): void;
   setSpotLight(light: { innerAngleDeg: number; outerAngleDeg: number; color: [number, number, number] }): void;
   setCollisionMask3D(mask: number): void;
+  moveCharacter3D(displacement: Readonly<ScriptVec3>): void;
+  moveCharacter3D(target: EntityId | null, displacement: Readonly<ScriptVec3>): void;
   setSpotLight(target: EntityId | null, light: { innerAngleDeg: number; outerAngleDeg: number; color: [number, number, number] }): void;
   setCollisionMask3D(target: EntityId | null, mask: number): void;
   getDragSource(target?: EntityId | null): DragSourceState | null;
@@ -742,15 +806,14 @@ type ScriptFieldDefaults = Omit<ScriptFieldTypes, "entity" | "asset"> & {
 export type ScriptFieldSchema = {
   [K in keyof ScriptFieldTypes]: {type: K; default?: ScriptFieldDefaults[K]}
 }[keyof ScriptFieldTypes];
-export type BehaviourModule<F extends Record<string, ScriptFieldSchema> = Record<string, ScriptFieldSchema>> = {
-  fields?: F;
-  /** Own runtime data properties eligible for migration during Editor Play reload. */
-  reloadState?: Record<string, "boolean" | "number" | "string">;
+interface BehaviourHooks {
   onAwake?(ctx: ScriptContext): void;
   onEnable?(ctx: ScriptContext): void;
   onStart?(ctx: ScriptContext): void;
   onFixedUpdate?(ctx: ScriptContext, fixedDt: number): void;
   onUpdate?(ctx: ScriptContext, dt: number): void;
+  onEvent?(ctx: ScriptContext, event: ScriptEvent): void;
+  onTimer?(ctx: ScriptContext, timer: ScriptTimerEvent): void;
   onCanvasClick?(ctx: ScriptContext, count: number): void;
   onCanvasLinkClick?(ctx: ScriptContext, linkId: string, spanIndex: number, count: number): void;
   onTriggerEnter2D?(ctx: ScriptContext, sensor: EntityId, other: EntityId): void;
@@ -779,6 +842,12 @@ export type BehaviourModule<F extends Record<string, ScriptFieldSchema> = Record
   onVirtualListRowValueChanged?(ctx: ScriptContext, event: VirtualRowValueChanged): void;
   onDisable?(ctx: ScriptContext): void;
   onDestroy?(ctx: ScriptContext): void;
+}
+
+export type BehaviourModule<F extends Record<string, ScriptFieldSchema> = Record<string, ScriptFieldSchema>> = BehaviourHooks & {
+  fields?: F;
+  /** Own runtime data properties eligible for migration during Editor Play reload. */
+  reloadState?: Record<string, "boolean" | "number" | "string">;
 } & ThisType<{[K in keyof F]: ScriptFieldTypes[F[K]["type"]]} & Record<string, unknown>>;
 
 export type ScriptLanEvent = [kind: "open" | "data" | "close" | "error", peerId: number, data: string];
@@ -842,6 +911,89 @@ export interface DropZoneState {
   readonly allowSelfDrop: boolean;
   readonly dropCount: number;
 }
+
+export type ComponentConstructor<T extends Component | Transform = Component | Transform> = abstract new (...args: never[]) => T;
+
+export declare class Transform {
+  constructor(gameObject: GameObject);
+  readonly gameObject: GameObject;
+  local: ScriptTransform;
+  position: ScriptVec3;
+  rotation: ScriptRgba;
+  scale: ScriptVec3;
+}
+
+export declare class GameObject {
+  private constructor();
+  readonly entity: EntityId;
+  readonly transform: Transform;
+  readonly ctx: ScriptContext;
+  active: boolean;
+  readonly name: string | null;
+  readonly parent: GameObject | null;
+  readonly children: GameObject[];
+  resolve(entity: EntityId): GameObject;
+  resolve(entity: EntityId | null | undefined): GameObject | null;
+  /** MEngine compiles the zero-argument form on this.gameObject in a decorated Behaviour. */
+  getComponent<T extends Component | Transform>(): T | null;
+  getComponent<T extends Component | Transform>(type: ComponentConstructor<T>, slotId?: number): T | null;
+  getComponents<T extends Component | Transform>(type: ComponentConstructor<T>): T[];
+  destroy(): ScriptEntityCommandResult;
+}
+
+export declare abstract class Component {
+  /** The runtime binds the object and slot after the constructor returns. */
+  readonly gameObject: GameObject;
+  readonly slotId: number;
+  readonly entity: EntityId;
+  readonly transform: Transform;
+  readonly ctx: ScriptContext;
+  /** MEngine compiles the zero-argument form on this in a decorated Behaviour. */
+  getComponent<T extends Component | Transform>(): T | null;
+  getComponent<T extends Component | Transform>(type: ComponentConstructor<T>, slotId?: number): T | null;
+  getComponents<T extends Component | Transform>(type: ComponentConstructor<T>): T[];
+}
+
+export declare class Behaviour extends Component {
+  /** JavaScript subclasses set this own static property to true. The TypeScript compiler sets it for @component. */
+  static __mengine_component?: boolean;
+  static fields?: Record<string, ScriptFieldSchema>;
+  static reloadState?: BehaviourModule["reloadState"];
+}
+
+export interface Behaviour extends BehaviourHooks {}
+
+/** Native Play pool owned by one script slot. Author the prefab root inactive to avoid a visible spawn frame. */
+export declare class PrefabPool {
+  constructor(source: string | ScriptAssetRef, capacity: number, options?: ScriptPrefabSpawnOptions);
+  readonly capacity: number;
+  readonly ready: boolean;
+  readonly pending: number;
+  readonly available: number;
+  readonly activeCount: number;
+  readonly error: string | null;
+  /** Poll completed spawns and queue up to budget new ones. Ready includes objects currently on loan. */
+  warm(ctx: ScriptContext, budget?: number): boolean;
+  /** Activate one idle root. Return this exact handle to release it. */
+  acquire(ctx: ScriptContext): EntityId | null;
+  release(ctx: ScriptContext, lease: EntityId): boolean;
+  /** Return all active loans. Callers reset their own gameplay state. */
+  reset(ctx: ScriptContext): void;
+  /** Permanently close the pool. Poll until outstanding spawns and deferred removals are drained. */
+  dispose(ctx: ScriptContext): boolean;
+}
+
+type BehaviourClass<T extends Behaviour> = new () => T;
+type BehaviourClassDecorator = <T extends Behaviour>(value: BehaviourClass<T>, context: ClassDecoratorContext<BehaviourClass<T>>) => void;
+type BehaviourFieldDecorator<Field> = <This extends Behaviour, Value extends Field | undefined>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+
+/** Mark the default TypeScript export as an MEngine component. */
+export declare const component: BehaviourClassDecorator & (() => BehaviourClassDecorator);
+
+/** Expose an instance field to the Inspector. A default initializer must be a literal. */
+export declare const serializeField: BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>
+  & (() => BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>)
+  & (<K extends keyof ScriptFieldTypes>(kind: K) => BehaviourFieldDecorator<ScriptFieldTypes[K]>);
 
 // TypeUuid: 126710003879706243768013554754860987519 | schema v1 | size=48B align=4B pod=true
 export interface LocalTransform {

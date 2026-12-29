@@ -1,4 +1,4 @@
-import type { ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
+import type { EntityId, ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
 import { SPAWN_PADS } from "../match/Rules.ts";
 import { CharacterMotor } from "./CharacterMotor.ts";
 import type { PlayerInput } from "./Controls.ts";
@@ -68,10 +68,10 @@ export class Player implements Score {
     return this.hp === 0 && (this.respawn -= dt) <= 0;
   }
 
-  simulate(ctx: ScriptContext, players: Player[], dt: number) {
+  simulate(ctx: ScriptContext, body: EntityId, players: Player[], dt: number) {
     if (!this.input || this.hp <= 0) return null;
     const input = this.input.sample(ctx, this, players, dt);
-    this.motor.move(ctx, this, input, this.speed, dt);
+    this.motor.move(ctx, body, this, input, this.speed, dt);
     if (this.pos[1] < -25) {
       this.shield = 0;
       return { attacker: null, victim: this, amount: 100 };

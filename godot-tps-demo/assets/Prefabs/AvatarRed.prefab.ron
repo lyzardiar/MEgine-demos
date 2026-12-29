@@ -1,0 +1,6 @@
+(
+    schema_version: 95,
+    name: "AvatarRed",
+    base: (guid: Some(((98, 104, 187, 253, 25, 161, 65, 181, 134, 141, 43, 76, 229, 205, 170, 169))), path: "assets/Prefabs/Avatar.prefab.ron"),
+    patches: [(source_entity_id: 2, fields: [(key: "mesh.base_color", op: Set((1.0, 0.25, 0.09, 1.0)))])],
+)

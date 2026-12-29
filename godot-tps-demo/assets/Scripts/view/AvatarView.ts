@@ -3,61 +3,71 @@ import { Motion } from "../player/Controls.ts";
 import { offset, rotation } from "../player/Geometry.ts";
 import type { Player } from "../player/Player.ts";
 
-type Pose = Pick<Player, "id" | "pos" | "yaw" | "motion" | "hp">;
+export interface AvatarNodes { pivot: EntityId; model: EntityId; muzzle: EntityId; }
+export type AvatarPose = Pick<Player, "pos" | "yaw" | "motion" | "hp">;
 
 export class AvatarView {
-  readonly muzzle: EntityId | null;
-  private readonly root: EntityId | null;
-  private readonly model: EntityId | null;
-  private actor: Player | undefined;
+  private nodes: AvatarNodes | null = null;
   private pos: ScriptVec3 | null = null;
-  private visible = true;
-  private motion: number = Motion.Idle;
+  private yaw: number | null = null;
+  private visible: boolean | null = null;
+  private motion: number | null = null;
   private shots = 0;
   private hits = 0;
+  private current: Player | null = null;
 
-  constructor(ctx: ScriptContext, root: EntityId | null, modelName: string, muzzleName: string) {
-    this.root = root;
-    this.model = ctx.findEntityByName(modelName);
-    this.muzzle = ctx.findEntityByName(muzzleName);
-  }
+  readonly root: EntityId;
+
+  constructor(root: EntityId) { this.root = root; }
 
   get position() { return this.pos; }
+  get muzzle() { return this.nodes?.muzzle ?? null; }
 
-  reset(ctx: ScriptContext) {
-    if (this.actor && this.muzzle) ctx.stopParticles3D(this.muzzle);
-    this.actor = undefined;
-    this.pos = null;
-    this.shots = this.hits = 0;
+  owns(p: Player | null, client: boolean) {
+    return p !== null && this.current?.id === p.id && (client || this.current === p) && p.weapon.shots >= this.shots && p.hits >= this.hits;
   }
 
-  update(ctx: ScriptContext, p: Player | undefined, dt: number, client: boolean, smooth: boolean) {
-    // A client gets a fresh player object in every snapshot. The host keeps each seat's player object until it is replaced.
-    const same = p?.id === this.actor?.id && (client || p === this.actor) && (p?.weapon.shots ?? 0) >= this.shots && (p?.hits ?? 0) >= this.hits;
-    const replaced = !same && this.actor !== undefined;
-    if (!same) this.reset(ctx);
-    const wasJumping = same && this.motion === Motion.JumpRise;
-    this.actor = p;
+  stop(ctx: ScriptContext) {
+    if (this.muzzle) ctx.stopParticles3D(this.muzzle);
+  }
+
+  bind(resolve: (root: EntityId) => AvatarNodes | null) {
+    this.nodes ??= resolve(this.root);
+  }
+
+  update(ctx: ScriptContext, p: Player, dt: number, client: boolean, smooth: boolean) {
+    const first = this.current === null;
+    const wasJumping = this.motion === Motion.JumpRise;
+    this.current = p;
     this.show(ctx, p, dt, smooth);
-    const shot = p !== undefined && p.weapon.shots > this.shots && (!client || same);
-    const hit = p !== undefined && p.hits > this.hits && (!client || same);
-    this.shots = p?.weapon.shots ?? 0;
-    this.hits = p?.hits ?? 0;
-    return { replaced, shot, hit, jump: p?.motion === Motion.JumpRise && !wasJumping };
+    const shot = p.weapon.shots > this.shots && (!client || !first);
+    const hit = p.hits > this.hits && (!client || !first);
+    this.shots = p.weapon.shots;
+    this.hits = p.hits;
+    return { shot, hit, jump: p.motion === Motion.JumpRise && !wasJumping };
   }
 
-  show(ctx: ScriptContext, p?: Pose, dt = 0, smooth = false) {
-    const show = (p?.hp ?? 0) > 0;
-    if (show !== this.visible) {
-      if (this.model) ctx.setActive(this.model, show);
+  show(ctx: ScriptContext, p: AvatarPose, dt = 0, smooth = false) {
+    const show = p.hp > 0;
+    if (this.nodes && show !== this.visible) {
+      ctx.setActive(this.nodes.model, show);
+      if (!show) this.stop(ctx);
       this.visible = show;
     }
-    if (!p) return;
-    const delta = smooth && this.pos ? offset(p.pos, this.pos, -1) : null;
-    this.pos = delta && this.pos && Math.hypot(...delta) < 2 ? offset(this.pos, delta, Math.min(1, dt * 25)) : [...p.pos];
-    if (this.root) ctx.setTransform(this.root, { position: this.pos, rotation: rotation(p.yaw), scale: [1, 1, 1] });
+    const old = this.pos;
+    const delta = smooth && old ? offset(p.pos, old, -1) : null;
+    const next: ScriptVec3 = delta && old && Math.hypot(...delta) < 2 ? offset(old, delta, Math.min(1, dt * 25)) : [...p.pos];
+    if (!old || next.some((value, i) => value !== old[i])) {
+      ctx.setPosition(this.root, next);
+      this.pos = next;
+    }
+    if (!this.nodes) return;
+    if (p.yaw !== this.yaw) {
+      ctx.setTransform(this.nodes.pivot, { position: [0, 0, 0], rotation: rotation(p.yaw), scale: [1, 1, 1] });
+      this.yaw = p.yaw;
+    }
     if (p.motion !== this.motion) {
-      if (this.model) ctx.setAnimatorInt(this.model, "Motion", p.motion);
+      ctx.setAnimatorInt(this.nodes.model, "Motion", p.motion);
       this.motion = p.motion;
     }
   }

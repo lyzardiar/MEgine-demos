@@ -9,6 +9,9 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
+    "paths": {
+      "@mengine/sdk": ["./scripts/sdk/mengine.d.ts"]
+    },
     "strict": true,
     "noEmit": true,
     "types": []

@@ -1,0 +1,11 @@
+(
+    schema_version: 95,
+    name: "CharacterBody",
+    entities: [
+        (stable_id: 1, name: "CharacterBody", tag: "Player", active: false, layer: 1, parent_id: None, sibling_index: 1, translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0),
+         rigid_body_3d: Some((kind: KinematicPosition)),
+         collider_3d: Some((shape: CapsuleY(half_height: 0.52, radius: 0.46), offset: (0.0, 0.98, 0.0), collision_mask: 1, is_sensor: false)),
+         character_controller_3d: Some((slide: true, slope_limit_degrees: 45.0, step_height: 0.24, snap_to_ground: 0.15)),
+        ),
+    ],
+)

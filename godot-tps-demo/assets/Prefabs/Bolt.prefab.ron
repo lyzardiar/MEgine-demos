@@ -1,0 +1,10 @@
+(
+    schema_version: 95,
+    name: "Bolt",
+    entities: [
+        (stable_id: 1, name: "Bolt", tag: "", active: false, parent_id: None, sibling_index: 1, translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (0.085, 0.085, 0.38),
+         static_mesh_3d: Some((model_guid: None, model_path: "assets/Models/BlastMesh.glb")),
+         mesh: Some((mesh_id: 4294967295, base_color: (0.25, 0.9, 1.0, 1.0), metallic: 0.0, roughness: 0.1, emissive: (0.6, 2.6, 3.2), shading_model: 0, cast_shadows: 0, receive_shadows: false)),
+        ),
+    ],
+)

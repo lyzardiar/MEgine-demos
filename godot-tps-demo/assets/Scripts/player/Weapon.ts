@@ -1,6 +1,6 @@
 import type { ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
 import type { Player } from "./Player.ts";
-import { camera, offset, scaled } from "./Geometry.ts";
+import { camera, ENVIRONMENT_RAY, offset, scaled } from "./Geometry.ts";
 
 const RANGE = 95;
 
@@ -26,10 +26,10 @@ export class Weapon {
     return this.trace(ctx, owner, players);
   }
 
-  // Remote avatars have no physics body. Three overlapping spheres approximate their capsule.
+  // Three overlapping spheres approximate the capsule for host hit validation.
   private trace(ctx: ScriptContext, p: Player, players: Player[]): Player | null {
     const { origin, fwd } = camera(ctx, p);
-    const wall = ctx.raycast3D(origin, fwd, RANGE, { excludeSelf: true });
+    const wall = ctx.raycast3D(origin, fwd, RANGE, ENVIRONMENT_RAY);
     let nearest = wall ? (wall.toi ?? Math.hypot(...wall.point.map((n, i) => n - origin[i]))) : RANGE, target = null;
     for (const other of players) {
       if (other === p || other.hp <= 0) continue;
@@ -54,7 +54,7 @@ export class Weapon {
     const path = offset(this.target, shoulder, -1);
     const length = Math.hypot(...path);
     if (length <= 0.001) return false;
-    const cover = ctx.raycast3D(shoulder, scaled(path, 1 / length), length, { excludeSelf: true });
+    const cover = ctx.raycast3D(shoulder, scaled(path, 1 / length), length, ENVIRONMENT_RAY);
     if (!cover) return false;
     this.target = [...cover.point];
     this.impact = true;

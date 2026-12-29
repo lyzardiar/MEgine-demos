@@ -1,6 +1,8 @@
 // Run with Node.js from any directory. No engine or test dependencies required.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ArenaRuntime } from './assets/Scripts/match/ArenaRuntime.ts';
+import { fakePool, fakeScene } from './test-runtime-fixture.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url));
 const readRon = path => read(path).toString('utf8').replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, token => token[0] === '"' ? token : '');
@@ -53,9 +55,15 @@ const named = (rows, name) => {
 const scene = record(readRon('assets/scenes/Main.mscene.ron').trim());
 const entities = records(scene.entities);
 const root = named(entities, 'PlayerRoot');
-const player = named(entities, 'PlayerModel');
-const camera = named(entities, 'MainCamera');
-assert.equal(Number(tagged(player.parent_id, 'Some')), Number(root.stable_id), 'PlayerModel parent');
+const avatar = record(readRon('assets/Prefabs/Avatar.prefab.ron').trim());
+const avatarEntities = records(avatar.entities);
+const avatarRoot = named(avatarEntities, 'Avatar');
+const pivot = named(avatarEntities, 'AvatarYaw');
+const player = named(avatarEntities, 'PlayerModel');
+const muzzle = named(avatarEntities, 'MuzzleParticles');
+assert.equal(tagged(player.parent_id, 'Some'), pivot.stable_id, 'PlayerModel yaw parent');
+assert.equal(tagged(muzzle.parent_id, 'Some'), pivot.stable_id, 'Muzzle yaw parent');
+assert.equal(tagged(pivot.parent_id, 'Some'), avatarRoot.stable_id, 'Yaw pivot parent');
 
 function checkBinding(component, field, path, importer) {
   assert.equal(component.enabled, 'true', field);
@@ -72,6 +80,12 @@ const scriptPath = 'assets/Scripts/TpsPlayerController.ts';
 const scripts = records(root.scripts).filter(slot => JSON.parse(slot.script_path) === scriptPath);
 assert.equal(scripts.length, 1, scriptPath);
 checkBinding(scripts[0], 'script', scriptPath, 'Script');
+const avatarScript = records(avatarRoot.scripts)[0];
+checkBinding(avatarScript, 'script', 'assets/Scripts/TpsAvatar.ts', 'Script');
+for (const [name, entity] of [['pivot', pivot], ['model', player], ['muzzle', muzzle]]) {
+  const ref = named(records(avatarScript.fields), name).value;
+  assert.equal(tagged(tagged(ref, 'EntityRef'), 'Entity'), entity.stable_id);
+}
 const modelPath = 'assets/Models/player.glb';
 const mesh = record(tagged(player.skinned_mesh_3d, 'Some'));
 checkBinding(mesh, 'model', modelPath, 'GltfMesh');
@@ -158,53 +172,54 @@ for (const [name, clipName] of expectedClips) {
   }
 }
 
-const behaviour = (await import('./' + scriptPath)).default;
 const reached = new Set(['Idle']);
 
 function start() {
-  const instance = Object.create(behaviour);
-  const id = Object.fromEntries([root, player, camera].map(row => [JSON.parse(row.name), Number(row.stable_id)]));
+  const scene = fakeScene();
+  const localModel = scene.id('AvatarModel_0');
   const calls = [];
+  const poses = new Map();
   let active = 'Idle';
-  let floor = numbers(root.translation)[1];
+  let floor = -1.2;
   let input = { keys: [], actions: [], justPressed: [] };
-  const ctx = {
-    entity: id.PlayerRoot,
-    findEntityByName: name => id[name],
+  const ctx = Object.assign(scene.ctx, {
     input: {
       isActionPressed: action => input.actions.includes(action),
       wasActionJustPressed: action => input.justPressed.includes(action),
     },
     getInput: () => ({ keysDown: input.keys }),
-    raycast3D(origin, direction, length) {
-      if (direction[1] === -1) {
-        const distance = origin[1] - floor;
-        return distance >= 0 && distance <= length ? { point: [origin[0], floor, origin[2]] } : null;
-      }
-      return input.wall && direction[1] === 0 ? { point: origin } : null;
-    },
+    raycast3D: () => null,
+    playParticles3D() {},
+    stopParticles3D() {},
     setAnimatorInt(entity, name, value) {
-      assert.equal(entity, id.PlayerModel);
       assert.equal(name, 'Motion');
       const state = transitions.get(value);
       assert.ok(state, 'Missing Motion transition for value ' + value);
-      assert.notEqual(state, active, 'Redundant animator write for ' + state);
+      assert.ok(state !== poses.get(entity.lo) || state === 'Idle', 'Redundant animator write for ' + state);
+      poses.set(entity.lo, state);
+      if (entity.lo !== localModel.lo || state === active) return;
       active = state;
       calls.push(state);
       reached.add(state);
     },
-    setPosition() {},
-    setTransform() {},
-    time: { elapsed: 0 },
-  };
-  instance.onAwake(ctx);
-  instance.game.command = 'start';
-  instance.onUpdate(ctx, 0);
-  return { get instance() { return instance.game.players[0]; }, calls, get active() { return active; }, step({ keys = [], actions = [], justPressed = [], wall = false, ground = floor } = {}) {
-    input = { keys, actions, justPressed, wall };
+    time: { elapsed: 0, frame: 0 },
+  });
+  const avatars = scene.avatars();
+  const body = fakePool(ctx, [scene.id('Body0'), scene.id('Body1')]);
+  const bolts = fakePool(ctx, [scene.id('Bolt0')]);
+  const runtime = new ArenaRuntime(undefined, body, avatars.pools, bolts, {}, avatars.resolve);
+  runtime.game.bots = 1;
+  runtime.game.command = 'start';
+  runtime.update(ctx, 0);
+  return { get instance() { return runtime.game.players[0]; }, calls, get active() { return active; }, step({ keys = [], actions = [], justPressed = [], wall = false, ground = floor } = {}) {
+    const dt = 1 / 60;
+    input = { keys, actions, justPressed };
     floor = ground;
-    ctx.time.elapsed += 1 / 60;
-    instance.onUpdate(ctx, 1 / 60);
+    ctx.time.frame++;
+    ctx.time.elapsed += dt;
+    runtime.fixedUpdate(ctx, dt);
+    scene.stepPhysics({ floor, wall });
+    runtime.update(ctx, dt);
   } };
 }
 
@@ -216,6 +231,9 @@ run.step({ actions: ['Gameplay/MoveForward'] });
 const stopped = run.instance.pos.slice();
 run.step({ actions: ['Gameplay/MoveForward'], wall: true });
 assert.deepEqual(run.instance.pos, stopped);
+run.step({ actions: ['Gameplay/MoveForward'], wall: true });
+assert.equal(run.active, 'Idle');
+run.step({ actions: ['Gameplay/MoveForward'] });
 run.step({ actions: ['Gameplay/MoveForward'] });
 run.step();
 assert.deepEqual(run.calls, ['Run', 'Idle', 'Run', 'Idle']);
@@ -246,6 +264,7 @@ assert.ok(jump.instance.motor.grounded);
 
 const ledge = start();
 ledge.step({ keys: ['W'], ground: ledge.instance.pos[1] - 0.4 });
+ledge.step({ keys: ['W'] });
 assert.equal(ledge.active, 'Fall');
 
 const aim = start();

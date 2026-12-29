@@ -1,4 +1,4 @@
-import type { ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
+import type { EntityId, ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
 import type { Player } from "./Player.ts";
 import type { Controls } from "./Controls.ts";
 import { Aim, Back, Down, Forward, Jump, Left, Motion, Right, TurnLeft, TurnRight, Up } from "./Controls.ts";
@@ -10,14 +10,44 @@ export class CharacterMotor {
   private ix = 0;
   private iz = 0;
   private moving = false;
+  private teleported = false;
+  private requestedMove = false;
+  private blocked = false;
 
   reset() {
     this.grounded = true;
     this.velY = this.ix = this.iz = 0;
-    this.moving = false;
+    this.moving = this.teleported = this.requestedMove = this.blocked = false;
   }
 
-  move(ctx: ScriptContext, p: Player, input: Controls, speed: number, dt: number) {
+  place(ctx: ScriptContext, body: EntityId, pos: ScriptVec3) {
+    ctx.setPosition(body, pos);
+    this.teleported = true;
+  }
+
+  read(ctx: ScriptContext, body: EntityId, p: Player) {
+    if (!this.teleported) {
+      this.place(ctx, body, p.pos);
+      return false;
+    }
+    if (!this.readPose(ctx, body, p)) return false;
+    const result = ctx.getCharacterMovement3D(body);
+    if (result) {
+      this.grounded = result.grounded;
+      this.blocked = this.requestedMove && Math.hypot(result.translation[0], result.translation[2]) < 0.001;
+      if ((result.grounded && this.velY < 0) || (this.velY > 0 && result.translation[1] < 0.001)) this.velY = 0;
+    }
+    return true;
+  }
+
+  readPose(ctx: ScriptContext, body: EntityId, p: Player) {
+    const pose = this.teleported ? ctx.getTransform(body) : null;
+    if (!pose) return false;
+    p.pos = [...pose.position];
+    return true;
+  }
+
+  move(ctx: ScriptContext, body: EntityId, p: Player, input: Controls, speed: number, dt: number) {
     const key = (flag: number) => (input.flags & flag) ? 1 : 0;
     p.aim = key(Aim) === 1;
     p.blend += (+p.aim - p.blend) * Math.min(1, dt * 12);
@@ -26,30 +56,17 @@ export class CharacterMotor {
     p.pitch = clamp(p.pitch + (key(Up) - key(Down)) * (p.aim ? 0.62 : 1.2) * dt + clamp(input.lookY, -1, 1), -0.78, 0.95);
     this.ix = key(Right) - key(Left);
     this.iz = key(Forward) - key(Back);
-    this.moving = this.walk(ctx, p, speed * dt);
-    this.fall(ctx, p.pos, key(Jump) === 1, dt);
-  }
-
-  private walk(ctx: ScriptContext, p: Player, step: number) {
-    const { ix, iz } = this;
-    const mag = Math.hypot(ix, iz);
-    if (!mag || step <= 0) return false;
-    const { pos, yaw } = p;
-    const sy = Math.sin(yaw), cy = Math.cos(yaw);
-    const dx = (cy * ix - sy * iz) / mag, dz = (-sy * ix - cy * iz) / mag;
-    if (ctx.raycast3D([pos[0], pos[1] + 0.9, pos[2]], [dx, 0, dz], step + 0.45, { excludeSelf: true })) return false;
-    pos[0] += dx * step;
-    pos[2] += dz * step;
-    return true;
-  }
-
-  private fall(ctx: ScriptContext, pos: ScriptVec3, jump: boolean, dt: number) {
-    const floor = ctx.raycast3D([pos[0], pos[1] + 1, pos[2]], [0, -1, 0], 1.6, { excludeSelf: true });
-    if (jump && this.grounded) this.velY = 5;
+    const mag = Math.hypot(this.ix, this.iz);
+    const step = mag ? speed * dt / mag : 0;
+    this.requestedMove = mag > 0;
+    this.moving = this.requestedMove && !this.blocked;
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+    if (key(Jump) && this.grounded) {
+      this.velY = 5;
+      this.grounded = false;
+    }
     this.velY -= 9.8 * dt;
-    pos[1] += this.velY * dt;
-    this.grounded = floor !== null && this.velY <= 0 && pos[1] <= floor.point[1];
-    if (floor && this.grounded) { pos[1] = floor.point[1]; this.velY = 0; }
+    ctx.moveCharacter3D(body, [(cy * this.ix - sy * this.iz) * step, this.velY * dt, (-sy * this.ix - cy * this.iz) * step]);
   }
 
   motion(p: Player) {

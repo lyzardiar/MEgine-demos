@@ -1,9 +1,9 @@
-import type { ScriptContext, ScriptLanTransport } from "../../../scripts/sdk/mengine.d.ts";
+import type { EntityId, ScriptContext, ScriptLanTransport } from "../../../scripts/sdk/mengine.d.ts";
 import type { Role } from "./Rules.ts";
 import { KILL_LIMIT, SPAWN_PADS } from "./Rules.ts";
 import { LanSession } from "../network/LanSession.ts";
 import { BotInput } from "../player/BotInput.ts";
-import { LocalInput, RemoteInput } from "../player/Controls.ts";
+import { IDLE, LocalInput, RemoteInput } from "../player/Controls.ts";
 import { Player } from "../player/Player.ts";
 import type { Score } from "../player/Player.ts";
 
@@ -35,7 +35,9 @@ export class Arena {
   hitMarker = 0;
   aiming = false;
   unlock = false;
+  ready = false;
   private noticeTime = 0;
+  private inputFrame = -1;
   private readonly local = new LocalInput();
   private readonly lan: LanSession;
 
@@ -53,19 +55,33 @@ export class Arena {
   update(ctx: ScriptContext, dt: number) {
     if (this.phase === "playing" && this.role === "solo" && !this.command && ctx.input.wasActionJustPressed("Gameplay/Reset")) this.command = "restart";
     this.advance(dt);
-    this.local.capture(ctx, this.phase === "playing" && !this.unlock);
-    if (this.phase === "playing" && this.role !== "client") {
-      const step = Math.min(dt, 0.05);
-      for (const player of this.players) {
-        const hit = player.simulate(ctx, this.players, step);
-        if (hit) this.damage(hit.attacker, hit.victim, hit.amount);
-        if (this.phase !== "playing") break;
-      }
-    }
-    this.lan.sync(this, this.local.sample());
+    this.captureInput(ctx);
+    this.lan.sync(this, this.role === "client" ? this.local.sample() : IDLE);
   }
 
-  // Round timers follow elapsed time even when the physics step is capped.
+  fixedUpdate(ctx: ScriptContext, bodies: ReadonlyMap<Player, EntityId>, dt: number) {
+    if (this.phase !== "playing" || this.role === "client") return;
+    this.captureInput(ctx);
+    const ready: [Player, EntityId][] = [];
+    for (const player of this.players) {
+      const body = bodies.get(player);
+      if (body && player.hp > 0 && player.motor.read(ctx, body, player)) ready.push([player, body]);
+    }
+    for (const [player, body] of ready) {
+      const hit = player.simulate(ctx, body, this.players, dt);
+      if (hit) this.damage(hit.attacker, hit.victim, hit.amount);
+      if (this.phase !== "playing") break;
+    }
+  }
+
+  private captureInput(ctx: ScriptContext) {
+    if (this.phase !== "playing" || this.unlock) { this.local.reset(); return; }
+    if (this.inputFrame === ctx.time.frame) return;
+    this.inputFrame = ctx.time.frame;
+    this.local.capture(ctx);
+  }
+
+  // Round timers follow elapsed time independently of fixed simulation.
   advance(dt: number) {
     const command = this.command;
     this.command = "";
@@ -83,12 +99,14 @@ export class Arena {
   }
 
   get canStart() {
+    if (!this.ready) return false;
     if (this.phase === "menu") return this.role !== "client" || validAddress(this.ip);
     if (this.phase === "lobby") return this.role === "host" && this.players.length >= 2;
     return this.phase === "results" && this.role !== "client" && (this.role === "solo" || this.players.length >= 2);
   }
 
   private start() {
+    if (!this.ready) return;
     this.error = "";
     if (!this.canStart) {
       if (this.phase === "menu" && this.role === "client") this.error = "请输入有效的 IPv4 地址";
@@ -107,6 +125,7 @@ export class Arena {
   }
 
   private beginRound() {
+    this.local.reset();
     this.players = this.role === "solo"
       ? Array.from({ length: this.bots + 1 }, (_, id) => this.createPlayer(id))
       : this.players.map(p => this.createPlayer(p.id));

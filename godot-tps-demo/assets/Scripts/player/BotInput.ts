@@ -1,4 +1,5 @@
 import type { ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
+import { ENVIRONMENT_RAY } from "./Geometry.ts";
 import type { Player } from "./Player.ts";
 import type { Controls, PlayerInput } from "./Controls.ts";
 import { Aim, Fire, Forward, IDLE, Left, Motion, Right } from "./Controls.ts";
@@ -7,7 +8,7 @@ const distance = (a: Player, b: Player) => Math.hypot(b.pos[0] - a.pos[0], b.pos
 const sight = (ctx: ScriptContext, p: Player, q: Player) => {
   const delta: ScriptVec3 = [q.pos[0] - p.pos[0], q.pos[1] - p.pos[1], q.pos[2] - p.pos[2]];
   const length = Math.hypot(...delta);
-  return length < 0.1 || !ctx.raycast3D([p.pos[0], p.pos[1] + 1.3, p.pos[2]], delta, length, { excludeSelf: true });
+  return length < 0.1 || !ctx.raycast3D([p.pos[0], p.pos[1] + 1.3, p.pos[2]], delta, length, ENVIRONMENT_RAY);
 };
 
 export class BotInput implements PlayerInput {

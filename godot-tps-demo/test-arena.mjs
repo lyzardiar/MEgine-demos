@@ -1,7 +1,8 @@
 // Run with Node.js 22.18+ or 24+. The game scripts run with an in-memory scene and LAN.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import controller from './assets/Scripts/TpsPlayerController.ts';
+import { ArenaRuntime } from './assets/Scripts/match/ArenaRuntime.ts';
+import { fakePool, fakeScene } from './test-runtime-fixture.mjs';
 import hud from './assets/Scripts/TpsHud.ts';
 import forklift from './assets/Scripts/TpsForkliftOrbit.ts';
 import { Arena, currentArena } from './assets/Scripts/match/Arena.ts';
@@ -85,35 +86,19 @@ function simulation(withCover = false) {
   const peers = [];
   return {
     lan,
-    add(options = {}) {
+    add(options = {}, { warmFrames = 0, boltCount = 9 } = {}) {
       const api = lan.endpoint();
-      const instance = Object.create(controller);
-      const ids = new Map();
-      const transforms = new Map();
-      const active = new Map();
+      const scene = fakeScene();
       const particles = [];
       let input = { keysDown: [], keysPressed: [], cursorDelta: [0, 0] };
       let actionsPressed = [];
       let covered = withCover;
       let frame = 0;
-      const ctx = {
-        findEntityByName(name) {
-          if (!ids.has(name)) ids.set(name, { lo: ids.size + 1, hi: 0 });
-          return ids.get(name);
-        },
-        getTransform: id => transforms.get(id),
-        setTransform(id, transform) {
-          assert.ok(transform.position.every(Number.isFinite), 'Non-finite position');
-          transforms.set(id, structuredClone(transform));
-        },
-        setPosition(id, position) {
-          assert.ok(position.every(Number.isFinite), 'Non-finite position');
-          transforms.set(id, { ...transforms.get(id), position: position.slice() });
-        },
-        setActive: (id, visible) => active.set(id, visible),
+      const ctx = Object.assign(scene.ctx, {
         getInput: () => input,
         input: { isActionPressed: () => false, wasActionJustPressed: action => actionsPressed.includes(action) },
-        raycast3D(origin, direction, length) {
+        raycast3D(origin, direction, length, filter) {
+          assert.deepEqual(filter, { layerMask: 1, includeSensors: false });
           const magnitude = Math.hypot(...direction);
           if (magnitude === 0) return null;
           const forward = direction.map(value => value / magnitude);
@@ -131,28 +116,31 @@ function simulation(withCover = false) {
         playParticles3D: id => particles.push({ id, frame }),
         audio: { playOneShot2D() {} },
         log: { info() {}, warn() {} },
-        time: { elapsed: 0 },
-      };
-      ctx.entity = ctx.findEntityByName('PlayerRoot');
-      const saved = globalThis.MELan;
-      globalThis.MELan = api;
-      try { instance.onAwake(ctx); } finally { globalThis.MELan = saved; }
-      const state = instance.game;
+        time: { elapsed: 0, frame: 0 },
+      });
+      const bodyPool = fakePool(ctx, Array.from({ length: 9 }, (_, i) => scene.id('CharacterBody_' + i)));
+      const boltPool = fakePool(ctx, Array.from({ length: boltCount }, (_, i) => scene.id('Bolt_' + i)));
+      const avatars = scene.avatars(warmFrames);
+      const nodes = Object.fromEntries(Object.entries({ camera: 'MainCamera', jumpSound: 'SfxJump', hitSound: 'SfxHit', shootSound: 'SfxShoot', impactFx: 'BulletImpactSparks', muzzleLight: 'MuzzleFlashLight' }).map(([property, name]) => [property, scene.id(name)]));
+      const runtime = new ArenaRuntime(api, bodyPool, avatars.pools, boltPool, nodes, avatars.resolve);
+      const state = runtime.game;
       Object.assign(state, options);
       const peer = {
         state,
         api,
-        destroy: () => instance.onDestroy(ctx),
+        destroy: () => runtime.dispose(ctx),
+        bodyPool, boltPool, avatarPools: avatars.pools,
+        trace: scene.trace,
         keys: [],
         keysPressed: [],
         actionsPressed: [],
         cursorDelta: [0, 0],
         get frame() { return frame; },
         setCover: enabled => { covered = enabled; },
-        transform: name => transforms.get(ids.get(name)),
-        visible: name => active.get(ids.get(name)),
-        particleFrames: name => particles.filter(event => event.id === ids.get(name)).map(event => event.frame),
-        update() {
+        transform: scene.transform,
+        visible: scene.visible,
+        particleFrames: name => particles.filter(event => event.id.lo === scene.id(name).lo).map(event => event.frame),
+        update(fixedSteps = 3) {
           input = { keysDown: peer.keys, keysPressed: peer.keysPressed, cursorDelta: peer.cursorDelta };
           actionsPressed = peer.actionsPressed;
           peer.keysPressed = [];
@@ -160,7 +148,12 @@ function simulation(withCover = false) {
           peer.cursorDelta = [0, 0];
           frame++;
           ctx.time.elapsed += STEP;
-          instance.onUpdate(ctx, STEP);
+          ctx.time.frame = frame;
+          for (let i = 0; i < fixedSteps; i++) {
+            runtime.fixedUpdate(ctx, 1 / 60);
+            scene.stepPhysics({ floor: FLOOR, cover: covered ? COVER_Z : undefined });
+          }
+          runtime.update(ctx, STEP);
         },
       };
       peers.push(peer);
@@ -232,6 +225,66 @@ function mountHud() {
     },
   };
 }
+
+test('start waits for the dynamic roster to finish warming', () => {
+  const solo = simulation().add({ bots: 1, command: 'start' }, { warmFrames: 3 });
+  for (let i = 0; i < 2; i++) {
+    solo.update();
+    assert.equal(solo.state.canStart, false);
+    assert.equal(solo.state.phase, 'menu');
+    assert.equal(solo.bodyPool.activeCount, 0);
+    assert.equal(solo.avatarPools[0].activeCount, 1);
+  }
+  solo.state.command = 'start';
+  solo.update();
+  assert.equal(solo.state.phase, 'playing');
+  assert.equal(solo.bodyPool.activeCount, 2);
+  assert.equal(solo.avatarPools[1].activeCount, 1);
+});
+
+test('fixed simulation reads all bodies before moving and consumes a buffered input once', () => {
+  const { solo } = startSolo(1, 0);
+  const p = player(solo);
+  const [x, floor, z] = p.pos;
+  const yaw = p.yaw;
+  solo.actionsPressed = ['Gameplay/Jump', 'Gameplay/PrimaryFire'];
+  solo.cursorDelta = [20, 0];
+  solo.update(0);
+  assert.deepEqual(p.pos, [x, floor, z]);
+  assert.equal(p.weapon.shots, 0);
+  solo.trace.length = 0;
+  solo.update();
+  assert.deepEqual(solo.trace.slice(0, 6).map(([kind]) => kind), ['pose', 'ground', 'pose', 'ground', 'move', 'move']);
+  assert.ok(p.pos[1] > floor);
+  assert.ok(Math.abs(p.yaw - yaw + 20 * 0.0036) < 1e-9);
+  assert.equal(p.weapon.shots, 1);
+  for (let i = 0; i < 32; i++) solo.update();
+  assert.equal(p.weapon.shots, 1);
+  assert.equal(p.pos[1], floor);
+});
+
+test('full bolt pool keeps the current projectile and cleans up all leases', () => {
+  const solo = simulation().add({ bots: 1, command: 'start' }, { boltCount: 1 });
+  solo.update();
+  const me = player(solo), bot = player(solo, 1);
+  solo.actionsPressed = ['Gameplay/PrimaryFire'];
+  solo.update();
+  const atFire = solo.transform('Bolt_0').position;
+  assert.equal(solo.boltPool.activeCount, 1);
+  bot.weapon.shots++;
+  bot.weapon.target = [me.pos[0] + 40, me.pos[1], me.pos[2]];
+  solo.update();
+  assert.equal(solo.boltPool.activeCount, 1);
+  assert.ok(solo.visible('Bolt_0'));
+  const delta = solo.transform('Bolt_0').position.map((value, i) => value - atFire[i]);
+  const target = me.weapon.target.map((value, i) => value - atFire[i]);
+  assert.ok(delta.reduce((sum, value, i) => sum + value * target[i], 0) > 0);
+  assert.equal(solo.particleFrames('AvatarMuzzle_1').at(-1), solo.frame);
+  solo.destroy();
+  assert.equal(solo.boltPool.activeCount, 0);
+  assert.equal(solo.bodyPool.activeCount, 0);
+  assert.ok(solo.avatarPools.every(pool => pool.activeCount === 0));
+});
 
 test('the HUD starts the controller with the selected bots and time limit', () => {
   const solo = simulation().add();
@@ -319,6 +372,7 @@ test('the forklift turns once in 30 seconds around its local Y axis', () => {
 
 test('a Player without LAN support stays in the menu and can still play solo', () => {
   const state = new Arena();
+  state.ready = true;
   state.role = 'host';
   state.command = 'start';
   state.advance(STEP);
@@ -335,7 +389,7 @@ for (const count of [1, 8]) {
   test('solo starts with ' + count + (count === 1 ? ' bot' : ' bots') + ' and ends at the one-minute limit', () => {
     const { session, solo } = startSolo(count, 1);
     assert.deepEqual(solo.state.players.map(p => p.id), Array.from({ length: count + 1 }, (_, index) => index));
-    for (let id = 1; id <= 8; id++) assert.equal(solo.visible('RemotePlayerModel_' + id), id <= count, 'Robot model visibility for slot ' + id);
+    for (let id = 1; id <= 8; id++) assert.equal(solo.visible('AvatarModel_' + id), id <= count, 'Robot model visibility for slot ' + id);
     assert.equal(player(solo).hp, 100);
     assert.ok(solo.state.remaining > 59.8 && solo.state.remaining <= 60);
     session.step(1198);
@@ -427,33 +481,33 @@ test('the robot moves, respects cover, attacks and respawns', () => {
   const shotsBehindCover = bot.weapon.shots;
   solo.setCover(false);
   session.until(() => bot.weapon.shots > shotsBehindCover, 8, 'Robot fired after leaving cover');
-  assert.equal(solo.particleFrames('RemoteMuzzle_1').at(-1), solo.frame);
+  assert.equal(solo.particleFrames('AvatarMuzzle_1').at(-1), solo.frame);
   session.until(() => human.hp < 100, 8, 'Robot fired at the exposed player');
   assert.ok(human.hp > 0);
   assert.equal(bot.hits, 1);
-  assert.ok(distance(solo.transform('RemotePlayer_1').position, bot.pos) < 0.3);
+  assert.ok(distance(solo.transform('Avatar_1').position, bot.pos) < 0.3);
   assert.equal(solo.state.damage(human, bot, bot.hp), true);
   session.step();
   assert.equal(human.kills, 1);
   assert.equal(bot.deaths, 1);
-  assert.equal(solo.visible('RemotePlayerModel_1'), false);
+  assert.equal(solo.visible('AvatarModel_1'), false);
   session.until(() => bot.hp === 100 && bot.respawn <= 0, 4, 'Robot respawned at full health');
   assert.equal(bot.deaths, 1);
   assert.ok(bot.shield > 0);
-  assert.ok(distance(solo.transform('RemotePlayer_1').position, bot.pos) < 0.3);
-  assert.equal(solo.visible('RemotePlayerModel_1'), true);
+  assert.ok(distance(solo.transform('Avatar_1').position, bot.pos) < 0.3);
+  assert.equal(solo.visible('AvatarModel_1'), true);
 });
 
 test('the player muzzle fires immediately and hit sparks wait for the projectile', () => {
   const { session, solo } = startSolo(1, 1);
   const shot = player(solo);
-  const bolt = 'PlayerBullet_0';
+  const bolt = 'Bolt_0';
   const sparks = 'BulletImpactSparks';
   solo.actionsPressed = ['Gameplay/PrimaryFire'];
   session.step();
   const fired = solo.frame;
   assert.equal(shot.hits, 1);
-  assert.deepEqual(solo.particleFrames('MuzzleParticles'), [fired]);
+  assert.deepEqual(solo.particleFrames('AvatarMuzzle_0'), [fired]);
   assert.equal(solo.visible(bolt), true);
   assert.deepEqual(solo.particleFrames(sparks), []);
   session.step();
@@ -472,14 +526,14 @@ test('restarting mid-shot clears the bolt, muzzle light and old hit feedback', (
   const old = player(solo);
   solo.actionsPressed = ['Gameplay/PrimaryFire'];
   session.step();
-  assert.equal(solo.visible('PlayerBullet_0'), true);
+  assert.equal(solo.visible('Bolt_0'), true);
   assert.equal(solo.visible('MuzzleFlashLight'), true);
   assert.ok(solo.state.hitMarker > 0);
   solo.actionsPressed = ['Gameplay/Reset'];
   session.step();
   assert.notEqual(player(solo).weapon, old.weapon);
   assert.equal(player(solo).weapon.shots, 0);
-  assert.equal(solo.visible('PlayerBullet_0'), false);
+  assert.equal(solo.visible('Bolt_0'), false);
   assert.equal(solo.visible('MuzzleFlashLight'), false);
   assert.equal(solo.state.hitMarker, 0);
   session.step(5);
@@ -520,12 +574,14 @@ test('a short press from the local player damages the matching robot avatar', ()
   assert.equal(player(solo).weapon.shots, 1);
   assert.equal(player(solo).hits, 1);
   assert.ok(robot.hp < 100);
-  assert.equal(solo.visible('RemotePlayerModel_1'), true);
+  assert.equal(solo.visible('AvatarModel_1'), true);
 });
 
 test('host and guest see movement from both peers', () => {
   const { session, host, guest } = startLobby();
   startMatch(session, host, guest);
+  assert.equal(host.bodyPool.activeCount, 2);
+  assert.equal(guest.bodyPool.activeCount, 0);
   for (const peer of [host, guest]) {
     const id = peer.state.me;
     const before = player(host, id).pos.slice();
@@ -608,8 +664,8 @@ test('a four-player LAN room rejects a fifth player and fills the vacated seat',
   assert.equal(second.state.phase, 'menu');
   for (const peer of remaining) assert.deepEqual(seats(peer), [0, 1, 3]);
   for (const peer of [host, guest]) {
-    assert.equal(peer.visible('RemotePlayerModel_2'), false);
-    assert.equal(peer.visible('RemotePlayerModel_3'), true, 'Seat 3 keeps its tint after seat 2 disconnects');
+    assert.equal(peer.visible('AvatarModel_2'), false);
+    assert.equal(peer.visible('AvatarModel_3'), true, 'Seat 3 keeps its tint after seat 2 disconnects');
   }
   extra.state.command = 'start';
   const refilled = [...remaining, extra];
