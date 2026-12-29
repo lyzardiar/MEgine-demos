@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { constants, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -43,22 +43,7 @@ try {
     mkdirSync(source);
     // Only runtime assets belong in the package. scripts/ contains editor declarations.
     for (const path of ['meproject.ron', 'assets', 'ProjectSettings']) cpSync(join(project, path), join(source, path), { recursive: true });
-    execFileSync(cli, ['build', source, '--target', 'windows', '--out', bundle], { cwd: stage, stdio: 'inherit' });
-
-    // Native skinning resolves the original model and its import settings.
-    cpSync(join(source, 'assets/Models'), join(bundle, 'assets/Models'), { recursive: true });
-    for (const path of ['ProjectSettings/EnvironmentSettings.ron', 'assets/Textures/experiment.hdr', 'assets/Textures/experiment.hdr.meta']) {
-        const original = join(source, path);
-        if (lstatSync(original, { throwIfNoEntry: false })) copyFileSync(original, join(bundle, path));
-    }
-    copyFileSync(player, join(bundle, 'TPSArena.exe'));
-    copyFileSync(runtime, join(bundle, 'vcruntime140.dll'));
-    rmSync(join(bundle, 'me-player.exe'), { force: true });
-    const manifest = join(bundle, 'build-manifest.ron');
-    const manifestText = readFileSync(manifest, 'utf8');
-    const namedManifest = manifestText.replace(/(\bplayer_binary:\s*)"[^"]*"/, '$1"TPSArena.exe"');
-    if (namedManifest === manifestText) throw new Error('The Windows build manifest did not identify a Player binary.');
-    writeFileSync(manifest, namedManifest, 'utf8');
+    execFileSync(cli, ['build', source, '--target', 'windows', '--out', bundle, '--exe-name', 'TPSArena.exe', '--player', player, '--runtime', runtime], { cwd: stage, stdio: 'inherit' });
     copyFileSync(join(project, '../THIRD_PARTY_LICENSES.md'), join(bundle, 'THIRD_PARTY_LICENSES.md'));
 
     execFileSync('tar.exe', ['-a', '-cf', archive, '-C', stage, 'TPSArena'], { stdio: 'inherit' });
