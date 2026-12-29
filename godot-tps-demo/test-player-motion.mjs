@@ -240,9 +240,9 @@ const ground = jump.instance.pos[1];
 jump.step({ justPressed: ['Gameplay/Jump'] });
 assert.equal(jump.active, 'Jump Rise');
 assert.ok(jump.instance.pos[1] > ground);
-for (let frame = 0; frame < 120 && !jump.instance.grounded; frame++) jump.step({ keys: ['D'] });
+for (let frame = 0; frame < 120 && !jump.instance.motor.grounded; frame++) jump.step({ keys: ['D'] });
 assert.deepEqual(jump.calls, ['Jump Rise', 'Fall', 'Strafe Right']);
-assert.ok(jump.instance.grounded);
+assert.ok(jump.instance.motor.grounded);
 
 const ledge = start();
 ledge.step({ keys: ['W'], ground: ledge.instance.pos[1] - 0.4 });

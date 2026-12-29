@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const sceneFile = new URL('assets/scenes/Main.mscene.ron', import.meta.url);
 const scene = await readFile(sceneFile, 'utf8');
@@ -312,11 +314,18 @@ const output = rebuilt.replace(entityPattern, (block, _, name) => name === 'TpsM
   : block);
 
 async function validateScripts(contents, blocks) {
-  const names = ['TpsArena', 'TpsBots', 'TpsForkliftOrbit', 'TpsPlayerController', 'TpsHud'];
-  const directory = new URL('assets/Scripts/', import.meta.url);
-  const legacy = (await readdir(directory)).filter(file => /\.m?js(?:\.meta)?$/i.test(file));
+  const prefix = 'assets/Scripts/';
+  const directory = fileURLToPath(new URL(prefix, import.meta.url));
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const files = new Set(entries.filter(entry => !entry.isDirectory()).map(entry => relative(directory, join(entry.parentPath, entry.name)).split(sep).join('/')).sort());
+  const legacy = [...files].filter(file => /\.m?js(?:\.meta)?$/i.test(file));
   assert.equal(legacy.length, 0, 'Remove legacy JavaScript assets: ' + legacy.join(', '));
   assert.ok(!/script_path:\s*"[^"]+\.m?js"/i.test(contents), 'Scene contains a JavaScript binding');
+  const runtimeAsset = file => /\.ts$/i.test(file) && !/\.d\.ts$/i.test(file);
+  for (const file of files) {
+    if (file.endsWith('.meta') && runtimeAsset(file.slice(0, -5))) assert.ok(files.has(file.slice(0, -5)), 'Orphan script sidecar: ' + prefix + file);
+    if (runtimeAsset(file)) assert.ok(files.has(file + '.meta'), 'Missing script sidecar: ' + prefix + file + '.meta');
+  }
 
   function guid(tuple, path) {
     assert.match(tuple ?? '', /^\s*\d+(?:\s*,\s*\d+){15}\s*,?\s*$/, 'Expected a 16-byte GUID for ' + path);
@@ -325,37 +334,66 @@ async function validateScripts(contents, blocks) {
     return bytes.join(',');
   }
 
-  const scripts = new Map(await Promise.all(names.map(async name => {
-    const file = name + '.ts';
-    const path = 'assets/Scripts/' + file;
+  function runtimeSpecifier(statement) {
+    const onlyTypes = clause => clause?.elements?.length > 0 && clause.elements.every(element => element.isTypeOnly);
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      if (clause?.isTypeOnly || (!clause?.name && onlyTypes(clause?.namedBindings))) return;
+    } else if (ts.isExportDeclaration(statement)) {
+      if (statement.isTypeOnly || onlyTypes(statement.exportClause)) return;
+    } else return;
+    return statement.moduleSpecifier?.text;
+  }
+
+  function rejectLegacyDynamicImports(node, path) {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [specifier] = node.arguments;
+      if (specifier && ts.isStringLiteral(specifier)) assert.doesNotMatch(specifier.text, /\.m?js$/i, 'Legacy JavaScript import in ' + path);
+    }
+    ts.forEachChild(node, child => rejectLegacyDynamicImports(child, path));
+  }
+
+  const scripts = new Map(await Promise.all([...files].filter(runtimeAsset).map(async file => {
+    const path = prefix + file;
     const [source, meta] = await Promise.all([
-      readFile(new URL(file, directory), 'utf8'),
-      readFile(new URL(file + '.meta', directory), 'utf8'),
+      readFile(join(directory, file), 'utf8'),
+      readFile(join(directory, file + '.meta'), 'utf8'),
     ]);
-    assert.ok(!/\b(?:import|from)\s*(?:\(\s*)?["'][^"']+\.m?js["']/i.test(source), 'Legacy JavaScript import in ' + path);
     assert.match(meta, /\bschema_version:\s*2\s*,/, 'Invalid script sidecar schema for ' + path);
     assert.match(meta, /\bimporter:\s*Script\s*,/, 'Invalid script importer for ' + path);
-    return [name, { path, source, guid: guid(meta.match(/\bguid:\s*\(\(([\d,\s]+)\)\)/)?.[1], path) }];
+    const module = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+    const imports = module.statements.map(runtimeSpecifier).filter(specifier => specifier !== undefined);
+    rejectLegacyDynamicImports(module, path);
+    return [path, { imports, guid: guid(meta.match(/\bguid:\s*\(\(([\d,\s]+)\)\)/)?.[1], path) }];
   })));
-  assert.equal(new Set([...scripts.values()].map(script => script.guid)).size, names.length, 'Repeated script GUID');
-
-  const controller = scripts.get('TpsPlayerController');
-  for (const name of ['TpsArena', 'TpsBots']) {
-    const dependency = new RegExp(String.raw`\bimport\s+(?!type\b)[^"';]+\s+from\s+["']\./${name}\.ts["']`);
-    assert.ok(dependency.test(controller.source), 'Missing runtime import of ./' + name + '.ts in ' + controller.path);
-  }
+  assert.equal(new Set([...scripts.values()].map(script => script.guid)).size, scripts.size, 'Repeated script GUID');
 
   const bindings = [[1, 'TpsPlayerController'], [45, 'TpsForkliftOrbit'], [61, 'TpsHud']];
   const entities = new Map(blocks.map(match => [+match[1], match[0]]));
   const slotPattern = /\(\s*slot_id:\s*1,\s*enabled:\s*true,\s*script_guid:\s*Some\(\(\(([\d,\s]+)\)\)\),\s*script_path:\s*"([^"]+)"/;
   assert.equal((contents.match(/\bscript_path:/g) ?? []).length, bindings.length, 'Unexpected number of scene script slots');
+  const reachable = new Set();
   for (const [id, name] of bindings) {
-    const script = scripts.get(name);
+    const path = prefix + name + '.ts';
+    const script = scripts.get(path);
+    assert.ok(script, 'Missing script asset: ' + path);
     const slot = entities.get(id)?.match(slotPattern);
-    assert.equal(slot?.[2], script.path, 'Missing enabled script binding on entity ' + id);
-    assert.equal(guid(slot[1], script.path), script.guid, 'Script binding GUID differs from sidecar for ' + script.path);
+    assert.equal(slot?.[2], path, 'Missing enabled script binding on entity ' + id);
+    assert.equal(guid(slot[1], path), script.guid, 'Script binding GUID differs from sidecar for ' + path);
+    reachable.add(path);
   }
-  console.log('TPS scripts:', names.length, 'TypeScript assets;', bindings.length, 'scene bindings;', names.length - bindings.length, 'runtime dependencies');
+  for (const path of reachable) {
+    for (const specifier of scripts.get(path).imports) {
+      assert.ok(!/\.m?js$/i.test(specifier), 'Legacy JavaScript import in ' + path);
+      assert.ok(/^\.\.?\//.test(specifier) && !specifier.includes('//'), 'Expected a relative runtime import in ' + path + ': ' + specifier);
+      const dependency = posix.join(posix.dirname(path), specifier);
+      assert.ok(scripts.has(dependency), 'Missing runtime module ' + specifier + ' imported by ' + path);
+      reachable.add(dependency);
+    }
+  }
+  const unreachable = [...scripts.keys()].filter(path => !reachable.has(path));
+  assert.equal(unreachable.length, 0, 'Unreachable runtime modules: ' + unreachable.join(', '));
+  console.log('TPS scripts:', scripts.size, 'TypeScript assets;', bindings.length, 'scene bindings;', scripts.size - bindings.length, 'runtime dependencies');
 }
 
 async function validate(contents) {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import controller from './assets/Scripts/TpsPlayerController.ts';
 import hud from './assets/Scripts/TpsHud.ts';
 import forklift from './assets/Scripts/TpsForkliftOrbit.ts';
-import { damage, menu, update } from './assets/Scripts/TpsArena.ts';
+import { Arena, currentArena } from './assets/Scripts/match/Arena.ts';
 
 const STEP = 0.05;
 const ADDRESS = '127.0.0.1';
@@ -127,19 +127,22 @@ function simulation(withCover = false) {
           return Number.isFinite(toi) ? { toi, point: origin.map((value, index) => value + toi * forward[index]) } : null;
         },
         setAnimatorInt() {},
+        stopParticles3D() {},
         playParticles3D: id => particles.push({ id, frame }),
         audio: { playOneShot2D() {} },
         log: { info() {}, warn() {} },
         time: { elapsed: 0 },
       };
       ctx.entity = ctx.findEntityByName('PlayerRoot');
+      const saved = globalThis.MELan;
       globalThis.MELan = api;
-      instance.onAwake(ctx);
-      const state = globalThis.__tpsState;
+      try { instance.onAwake(ctx); } finally { globalThis.MELan = saved; }
+      const state = instance.game;
       Object.assign(state, options);
       const peer = {
         state,
         api,
+        destroy: () => instance.onDestroy(ctx),
         keys: [],
         keysPressed: [],
         actionsPressed: [],
@@ -150,8 +153,6 @@ function simulation(withCover = false) {
         visible: name => active.get(ids.get(name)),
         particleFrames: name => particles.filter(event => event.id === ids.get(name)).map(event => event.frame),
         update() {
-          globalThis.MELan = api;
-          globalThis.__tpsState = state;
           input = { keysDown: peer.keys, keysPressed: peer.keysPressed, cursorDelta: peer.cursorDelta };
           actionsPressed = peer.actionsPressed;
           peer.keysPressed = [];
@@ -210,15 +211,97 @@ function startMatch(session, host, guest) {
   session.until(() => host.state.phase === 'playing' && guest.state.phase === 'playing', 2, 'Both peers started');
 }
 
+function mountHud() {
+  const panel = Object.create(hud);
+  const text = new Map();
+  const ctx = {
+    entity: 'TpsHudCanvas',
+    findEntityByName: name => name,
+    setText: (name, value) => text.set(name, value),
+    getInput: () => ({ keysDown: [], keysPressed: [] }),
+    setActive() {}, setCanvasFocus() {}, setImageColor() {}, setButtonInteractable() {}, setImageFillAmount() {},
+    consumeCanvasInput() { this.consumed++; },
+    consumed: 0,
+  };
+  panel.onAwake(ctx);
+  return {
+    text, ctx, panel,
+    action(command) {
+      panel.onCanvasAction(ctx, command);
+      panel.onUpdate(ctx, STEP);
+    },
+  };
+}
+
 test('the HUD starts the controller with the selected bots and time limit', () => {
   const solo = simulation().add();
-  const panel = Object.create(hud);
-  panel.onAwake();
-  for (const action of ['moreBots', 'rule1', 'start']) assert.ok(panel.performAction(solo.state, action));
+  const { action, text } = mountHud();
+  for (const command of ['moreBots', 'rule1', 'start']) action(command);
+  assert.equal(text.get('TpsBots'), '5');
   solo.update();
   assert.equal(solo.state.phase, 'playing');
   assert.equal(solo.state.players.length, 6);
   assert.equal(solo.state.remaining, 60 - STEP);
+});
+
+test('the HUD consumes a Canvas key once and requires two distinct Escape presses to leave', () => {
+  const solo = simulation().add();
+  const { panel, ctx, action } = mountHud();
+  function key(name) {
+    const sample = { keysDown: [], keysPressed: [name] };
+    ctx.getInput = () => sample;
+    panel.onCanvasInput(ctx, sample);
+    panel.onUpdate(ctx, STEP);
+    ctx.getInput = () => ({ keysDown: [], keysPressed: [] });
+  }
+  key('ArrowRight');
+  assert.equal(solo.state.bots, 5);
+  action('start');
+  solo.update();
+  key('Escape');
+  solo.update();
+  assert.equal(solo.state.phase, 'playing');
+  assert.equal(solo.state.unlock, true);
+  key('Escape');
+  solo.update();
+  assert.equal(solo.state.phase, 'menu');
+  assert.equal(solo.state.unlock, false);
+  assert.equal(ctx.consumed, 3);
+});
+
+test('join validates the address before connecting and normalizes padded octets', () => {
+  const session = simulation();
+  const host = session.add({ role: 'host', command: 'start' });
+  host.update();
+  const guest = session.add();
+  const { action } = mountHud();
+  action('client');
+  action('clearIp');
+  for (const digit of '999.0.0.1') action('ip' + digit);
+  action('start');
+  guest.update();
+  assert.equal(guest.state.phase, 'menu');
+  assert.match(guest.state.error, /IPv4/);
+  action('clearIp');
+  for (const digit of '127.000.000.001') action('ip' + digit);
+  action('start');
+  session.until(() => guest.state.phase === 'lobby', 2, 'Padded IPv4 input reached the host');
+  assert.equal(guest.state.ip, ADDRESS);
+});
+
+test('destroying a previous PlayerRoot leaves the active HUD bound to the new session', () => {
+  const first = simulation().add();
+  const next = simulation().add();
+  const { action } = mountHud();
+  first.destroy();
+  assert.equal(currentArena(), next.state);
+  action('moreBots');
+  assert.equal(first.state.bots, 4);
+  assert.equal(next.state.bots, 5);
+  next.destroy();
+  assert.equal(currentArena(), undefined);
+  action('moreBots');
+  assert.equal(next.state.bots, 5);
 });
 
 test('the forklift turns once in 30 seconds around its local Y axis', () => {
@@ -235,21 +318,17 @@ test('the forklift turns once in 30 seconds around its local Y axis', () => {
 });
 
 test('a Player without LAN support stays in the menu and can still play solo', () => {
-  const saved = globalThis.MELan;
-  try {
-    delete globalThis.MELan;
-    const state = { ...menu(), role: 'host', command: 'start' };
-    update(state, STEP);
-    assert.equal(state.phase, 'menu');
-    assert.match(state.error, /联机/);
-    state.role = 'solo';
-    state.command = 'start';
-    update(state, STEP);
-    assert.equal(state.phase, 'playing');
-    assert.equal(state.error, '');
-  } finally {
-    globalThis.MELan = saved;
-  }
+  const state = new Arena();
+  state.role = 'host';
+  state.command = 'start';
+  state.advance(STEP);
+  assert.equal(state.phase, 'menu');
+  assert.match(state.error, /联机/);
+  state.role = 'solo';
+  state.command = 'start';
+  state.advance(STEP);
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.error, '');
 });
 
 for (const count of [1, 8]) {
@@ -286,10 +365,10 @@ for (const minutes of [3, 5, 10]) {
     const { solo } = startSolo(1, minutes);
     const st = solo.state;
     assert.ok(Math.abs(st.remaining - (minutes * 60 - STEP)) < 1e-6);
-    update(st, st.remaining - STEP);
+    st.advance(st.remaining - STEP);
     assert.equal(st.phase, 'playing');
     assert.ok(Math.abs(st.remaining - STEP) < 1e-6);
-    update(st, STEP);
+    st.advance(STEP);
     assert.equal(st.phase, 'results');
     assert.equal(st.remaining, 0);
   });
@@ -299,31 +378,31 @@ test('death and respawn preserve scores, protect the spawn and stop at 40 kills'
   const { solo } = startSolo(1, 0);
   const human = player(solo);
   const bot = player(solo, 1);
-  damage(solo.state, bot, human, human.hp);
+  solo.state.damage(bot, human, human.hp);
   assert.equal(human.hp, 0);
   assert.equal(human.deaths, 1);
   assert.equal(bot.kills, 1);
   assert.ok(human.respawn > 0);
-  damage(solo.state, bot, human, 100);
+  solo.state.damage(bot, human, 100);
   assert.equal(human.deaths, 1);
   assert.equal(bot.kills, 1);
-  update(solo.state, 2.5);
+  solo.state.advance(2.5);
   assert.equal(human.respawn, 0);
   assert.equal(human.hp, 100);
   assert.ok(human.shield > 0);
-  damage(solo.state, bot, human, 100);
+  solo.state.damage(bot, human, 100);
   assert.equal(human.hp, 100);
   assert.equal(human.deaths, 1);
 
   for (let kill = 1; kill <= 40; kill++) {
     assert.equal(solo.state.phase, 'playing');
-    damage(solo.state, human, bot, bot.hp);
+    solo.state.damage(human, bot, bot.hp);
     assert.equal(human.kills, kill);
     assert.equal(bot.deaths, kill);
     if (kill < 40) {
       assert.equal(solo.state.phase, 'playing');
-      update(solo.state, 2.5);
-      update(solo.state, 1.25);
+      solo.state.advance(2.5);
+      solo.state.advance(1.25);
       assert.equal(bot.respawn, 0);
       assert.equal(bot.shield, 0);
       assert.equal(bot.hp, 100);
@@ -331,7 +410,7 @@ test('death and respawn preserve scores, protect the spawn and stop at 40 kills'
   }
   assert.equal(solo.state.phase, 'results');
   assert.equal(human.deaths, bot.kills);
-  update(solo.state, 5);
+  solo.state.advance(5);
   assert.equal(human.kills, 40);
   assert.equal(bot.deaths, 40);
 });
@@ -345,15 +424,15 @@ test('the robot moves, respects cover, attacks and respawns', () => {
   assert.equal(human.hp, 100, 'Cover blocked the robot');
   assert.ok(bot.pos[2] >= COVER_Z, 'The robot could not walk through cover');
   assert.ok(distance(bot.pos, start) > 0.5, 'Robot moved from its pad');
-  const shotsBehindCover = bot.shots;
+  const shotsBehindCover = bot.weapon.shots;
   solo.setCover(false);
-  session.until(() => bot.shots > shotsBehindCover, 8, 'Robot fired after leaving cover');
+  session.until(() => bot.weapon.shots > shotsBehindCover, 8, 'Robot fired after leaving cover');
   assert.equal(solo.particleFrames('RemoteMuzzle_1').at(-1), solo.frame);
   session.until(() => human.hp < 100, 8, 'Robot fired at the exposed player');
   assert.ok(human.hp > 0);
   assert.equal(bot.hits, 1);
   assert.ok(distance(solo.transform('RemotePlayer_1').position, bot.pos) < 0.3);
-  assert.equal(damage(solo.state, human, bot, bot.hp), true);
+  assert.equal(solo.state.damage(human, bot, bot.hp), true);
   session.step();
   assert.equal(human.kills, 1);
   assert.equal(bot.deaths, 1);
@@ -385,7 +464,26 @@ test('the player muzzle fires immediately and hit sparks wait for the projectile
   const [impact] = solo.particleFrames(sparks);
   assert.ok(impact > fired, 'The impact and muzzle play in different frames');
   assert.deepEqual(solo.particleFrames(sparks), [solo.frame]);
-  assert.deepEqual(solo.transform(sparks).position, shot.target);
+  assert.deepEqual(solo.transform(sparks).position, shot.weapon.target);
+});
+
+test('restarting mid-shot clears the bolt, muzzle light and old hit feedback', () => {
+  const { session, solo } = startSolo(1, 0);
+  const old = player(solo);
+  solo.actionsPressed = ['Gameplay/PrimaryFire'];
+  session.step();
+  assert.equal(solo.visible('PlayerBullet_0'), true);
+  assert.equal(solo.visible('MuzzleFlashLight'), true);
+  assert.ok(solo.state.hitMarker > 0);
+  solo.actionsPressed = ['Gameplay/Reset'];
+  session.step();
+  assert.notEqual(player(solo).weapon, old.weapon);
+  assert.equal(player(solo).weapon.shots, 0);
+  assert.equal(solo.visible('PlayerBullet_0'), false);
+  assert.equal(solo.visible('MuzzleFlashLight'), false);
+  assert.equal(solo.state.hitMarker, 0);
+  session.step(5);
+  assert.deepEqual(solo.particleFrames('BulletImpactSparks'), []);
 });
 
 test('mouse movement turns without keys and aiming lowers sensitivity', () => {
@@ -419,7 +517,7 @@ test('a short press from the local player damages the matching robot avatar', ()
   const robot = player(solo, 1);
   solo.actionsPressed = ['Gameplay/PrimaryFire'];
   session.step();
-  assert.equal(player(solo).shots, 1);
+  assert.equal(player(solo).weapon.shots, 1);
   assert.equal(player(solo).hits, 1);
   assert.ok(robot.hp < 100);
   assert.equal(solo.visible('RemotePlayerModel_1'), true);
@@ -475,15 +573,15 @@ test('guest short presses fire exactly one shot through both input paths', () =>
   const { session, host, guest } = startLobby();
   startMatch(session, host, guest);
   for (const [field, key] of [['actionsPressed', 'Gameplay/PrimaryFire'], ['keysPressed', 'F']]) {
-    const before = player(host, 1).shots;
+    const before = player(host, 1).weapon.shots;
     guest[field] = [key];
     // The press and release can both arrive before the host's next update.
     guest.update();
     guest.update();
-    session.until(() => player(host, 1).shots === before + 1 && player(guest, 1).shots === before + 1, 1, 'The short press reached both peers');
+    session.until(() => player(host, 1).weapon.shots === before + 1 && player(guest, 1).weapon.shots === before + 1, 1, 'The short press reached both peers');
     session.step(12);
-    assert.equal(player(host, 1).shots, before + 1);
-    assert.equal(player(guest, 1).shots, before + 1);
+    assert.equal(player(host, 1).weapon.shots, before + 1);
+    assert.equal(player(guest, 1).weapon.shots, before + 1);
   }
 });
 
@@ -530,8 +628,8 @@ for (const [role, id] of [['host', 0], ['guest', 1]]) {
     session.until(() => player(host, victim).hp < 100, 2, 'Host accepted the shot');
     session.until(() => player(guest, victim).hp === player(host, victim).hp, 1, 'Damage replicated to the guest');
     session.until(() => player(host, id).kills === 1 && player(guest, id).kills === 1, 5, 'Kill replicated to both peers');
-    assert.ok(player(host, id).shots >= 4);
-    assert.equal(player(guest, id).shots, player(host, id).shots);
+    assert.ok(player(host, id).weapon.shots >= 4);
+    assert.equal(player(guest, id).weapon.shots, player(host, id).weapon.shots);
     assert.equal(player(host, id).hits, 4);
     assert.equal(player(guest, id).hits, 4);
     assert.equal(player(host, victim).deaths, 1);
@@ -575,7 +673,7 @@ test('LAN results preserve the scores of a guest who leaves the room', () => {
   startMatch(session, host, guest);
   const winner = player(host, 0);
   winner.kills = 39;
-  damage(host.state, winner, player(host, 2), 100);
+  host.state.damage(winner, player(host, 2), 100);
   session.until(() => [host, guest, extra].every(peer => peer.state.phase === 'results'), 2, 'Three players received results');
   const standings = state => state.standings.map(({ id, kills, deaths }) => ({ id, kills, deaths }));
   const finalStandings = standings(host.state);
@@ -590,6 +688,60 @@ test('LAN results preserve the scores of a guest who leaves the room', () => {
     assert.equal(peer.state.phase, 'results');
     assert.deepEqual(standings(peer.state), finalStandings);
   }
+});
+
+test('each remote player owns its input buffer and respawn discards stale controls', () => {
+  const { session, host, guest } = startLobby();
+  const other = session.add({ role: 'client', command: 'start' });
+  session.until(() => other.state.phase === 'lobby', 2, 'Third player joined');
+  startMatch(session, host, guest);
+  const a = player(host, 1), b = player(host, 2);
+  assert.notEqual(a.input, b.input);
+  assert.notEqual(a.motor, b.motor);
+  assert.notEqual(a.weapon, b.weapon);
+  const before = b.pos.slice();
+  guest.keys = ['W'];
+  session.step(4);
+  assert.deepEqual(b.pos, before);
+  assert.equal(guest.state.damage(player(guest), player(guest, 0), 100), false);
+  assert.equal(player(guest, 0).hp, 100);
+  host.state.damage(b, a, 100);
+  guest.api.send(0, JSON.stringify([host.state.round, 65, 0.1, 0]));
+  host.state.advance(2.5);
+  const spawn = a.pos.slice();
+  host.update();
+  assert.deepEqual(a.pos, spawn);
+  assert.equal(a.weapon.shots, 0);
+  assert.equal(a.shield > 0, true);
+  assert.equal(a.deaths, 1);
+  assert.equal(b.kills, 1);
+});
+
+test('destroying the host releases the room and disconnects its guests', () => {
+  const { host, guest } = startLobby();
+  host.destroy();
+  guest.update();
+  assert.equal(guest.state.phase, 'menu');
+  assert.equal(currentArena(), guest.state);
+  guest.state.role = 'host';
+  guest.state.command = 'start';
+  guest.update();
+  assert.equal(guest.state.phase, 'lobby');
+  guest.destroy();
+});
+
+test('clients reject incomplete player snapshots before applying a new round', () => {
+  const { session, host, guest } = startLobby();
+  startMatch(session, host, guest);
+  const round = guest.state.round;
+  const packet = JSON.parse(session.lan.sent.findLast(entry => entry.from === 0 && entry.to === 1).message);
+  packet[3]++;
+  packet[6][1].pop();
+  assert.equal(host.api.send(1, JSON.stringify(packet)), '');
+  guest.update();
+  assert.equal(guest.state.phase, 'menu');
+  assert.equal(guest.state.round, round);
+  assert.match(guest.state.error, /房间数据异常/);
 });
 
 test('the host rejects malformed or wrong-direction LAN messages', () => {

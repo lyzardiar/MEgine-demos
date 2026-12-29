@@ -23,7 +23,19 @@ Move with `WASD` and jump with `Space`. Move the mouse to steer the centered ret
 
 ### TypeScript gameplay
 
-Edit the five `assets/Scripts/Tps*.ts` modules directly. The Editor and desktop Player load TypeScript and run the result with QuickJS. Use explicit relative `.ts` imports for gameplay and `import type` for the project SDK in `scripts/sdk/mengine.d.ts`. The declaration files and Node tools are only needed for development. Keep each script with its `.ts.meta` file to preserve scene bindings. Use explicit boolean comparisons or `Boolean(value)` for this Player version. Its type eraser can misread the second `!` in `!!value` as a non-null assertion.
+Start in [TpsPlayerController.ts](godot-tps-demo/assets/Scripts/TpsPlayerController.ts). The three scene scripts at the root of `assets/Scripts/` bind the player, HUD and forklift. The engine clones a behaviour object for each scene slot. Create stateful components in `onAwake` and pass the current frame’s `ScriptContext` to their methods.
+
+| Directory | Responsibility |
+| --- | --- |
+| [match](godot-tps-demo/assets/Scripts/match/) | `Arena` creates players, advances the round, applies damage and freezes the standings. `Rules.ts` defines the shared limits and spawn pads. |
+| [player](godot-tps-demo/assets/Scripts/player/) | Each simulated `Player` owns an input source, a `CharacterMotor` and a `Weapon`. Local, LAN and bot inputs implement `PlayerInput` and drive the same movement and shooting code. |
+| [network](godot-tps-demo/assets/Scripts/network/) | `LanSession` manages the injected desktop transport. `Protocol.ts` validates inputs and full snapshots before they reach the match. |
+| [view](godot-tps-demo/assets/Scripts/view/) | `ArenaView` controls the camera and assigns avatars to scene slots. `AvatarView` updates animation and pose. `WeaponEffects` plays shots, impacts and sound. |
+| [hud](godot-tps-demo/assets/Scripts/hud/) | `HudInput` handles Canvas and keyboard events once per frame. `HudView` caches entity lookups and renders the menu, lobby, match and results. |
+
+For a new control scheme, implement `PlayerInput.sample` and select it in `Arena.createPlayer`. The host and solo game advance timers, sample controls, simulate players and publish the results before drawing. Guests send controls and render host snapshots. The scene has one active arena. Its root releases the HUD binding and closes its LAN session on destruction.
+
+The Editor and desktop Player load TypeScript and run the result with QuickJS. Use explicit relative `.ts` imports for gameplay and `import type` for the project SDK in `scripts/sdk/mengine.d.ts`. The declaration files and Node tools are only needed for development. Keep each script with its `.ts.meta` file to preserve scene bindings. Use explicit boolean comparisons or `Boolean(value)` for this Player version. Its type eraser can misread the second `!` in `!!value` as a non-null assertion.
 
 ### Build and check on Windows x64
 
