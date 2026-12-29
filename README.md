@@ -23,19 +23,19 @@ Move with `WASD` and jump with `Space`. Move the mouse to steer the centered ret
 
 ### TypeScript gameplay
 
-Start in [TpsPlayerController.ts](godot-tps-demo/assets/Scripts/TpsPlayerController.ts). The three scene scripts at the root of `assets/Scripts/` bind the player, HUD and forklift. The engine clones a behaviour object for each scene slot. Create stateful components in `onAwake` and pass the current frame’s `ScriptContext` to their methods.
+Start in [TpsPlayerController.ts](godot-tps-demo/assets/Scripts/TpsPlayerController.ts). Its `@serializeField` bindings provide the camera, effects, character body, projectile and avatar prefabs. Each avatar carries a [TpsAvatar](godot-tps-demo/assets/Scripts/TpsAvatar.ts) component with direct references to its pivot, skinned model and muzzle. Create state in `onAwake` and pass the current `ScriptContext` to each operation.
 
 | Directory | Responsibility |
 | --- | --- |
-| [match](godot-tps-demo/assets/Scripts/match/) | `Arena` creates players, advances the round, applies damage and freezes the standings. `Rules.ts` defines the shared limits and spawn pads. |
+| [match](godot-tps-demo/assets/Scripts/match/) | `ArenaRuntime` warms the prefab pools and lends a `CharacterController3D` body to each active simulated player. `Arena` creates players, advances the round, applies damage and freezes the standings. `Rules.ts` defines the shared limits and spawn pads. |
 | [player](godot-tps-demo/assets/Scripts/player/) | Each simulated `Player` owns an input source, a `CharacterMotor` and a `Weapon`. Local, LAN and bot inputs implement `PlayerInput` and drive the same movement and shooting code. |
 | [network](godot-tps-demo/assets/Scripts/network/) | `LanSession` manages the injected desktop transport. `Protocol.ts` validates inputs and full snapshots before they reach the match. |
-| [view](godot-tps-demo/assets/Scripts/view/) | `ArenaView` controls the camera and assigns avatars to scene slots. `AvatarView` updates animation and pose. `WeaponEffects` plays shots, impacts and sound. |
+| [view](godot-tps-demo/assets/Scripts/view/) | `ArenaView` controls the camera and leases colored avatar variants from the pools. `AvatarView` updates animation and pose. `WeaponEffects` reuses projectile instances and plays impacts and sound. |
 | [hud](godot-tps-demo/assets/Scripts/hud/) | `HudInput` handles Canvas and keyboard events once per frame. `HudView` caches entity lookups and renders the menu, lobby, match and results. |
 
-For a new control scheme, implement `PlayerInput.sample` and select it in `Arena.createPlayer`. The host and solo game advance timers, sample controls, simulate players and publish the results before drawing. Guests send controls and render host snapshots. The scene has one active arena. Its root releases the HUD binding and closes its LAN session on destruction.
+For a new control scheme, implement `PlayerInput.sample` and select it in `Arena.createPlayer`. Solo and host sessions move the bodies during `onFixedUpdate` and read the resolved poses before rendering. Guests send controls and render host snapshots. The scene has one active arena. Its root disposes its pools, releases the HUD binding and closes its LAN session on destruction.
 
-The Editor and desktop Player load TypeScript and run the result with QuickJS. Use explicit relative `.ts` imports for gameplay and `import type` for the project SDK in `scripts/sdk/mengine.d.ts`. The declaration files and Node tools are only needed for development. Keep each script with its `.ts.meta` file to preserve scene bindings. Use explicit boolean comparisons or `Boolean(value)` for this Player version. Its type eraser can misread the second `!` in `!!value` as a non-null assertion.
+The Editor and desktop Player load TypeScript with QuickJS. Use explicit relative `.ts` imports for gameplay and `@mengine/sdk` for engine classes and decorators. The type declarations in `scripts/sdk/mengine.d.ts` and Node tools are only needed for development. Keep each `.ts` and `.prefab.ron` file with its `.meta` sidecar so that scene and variant references survive a checkout.
 
 ### Build and check on Windows x64
 
@@ -47,9 +47,14 @@ npm --prefix demos/godot-tps-demo test
 cargo build --locked -p me-cli
 cargo build --locked --release -p me-player --features lan
 node demos/godot-tps-demo/build-arena.mjs
+npm --prefix demos/godot-tps-demo run test:native -- --player "$PWD/dist/TPSArena/TPSArena.exe"
 ```
 
-The packager creates `dist/TPSArena/` and `dist/TPSArena.zip`. Use `--out dist/TPSArena2` for another build. Pass `--runtime PATH` to select the x64 Visual Studio redistributable `vcruntime140.dll` manually. The test command runs strict TypeScript checks without emitting JavaScript and checks the generated map, all 11 motion states, the match rules, mouse input, combat effects and a simulated four-player room.
+The packager creates `dist/TPSArena/` and `dist/TPSArena.zip`. Use `--out dist/TPSArena2` for another build. Pass `--runtime PATH` to select the x64 Visual Studio redistributable `vcruntime140.dll` manually. Keep the matching `msvcp140.dll` and `vcruntime140_1.dll` beside it. The CLI includes those libraries when the Player or its runtime imports them.
+
+`npm test` checks strict TypeScript types without emitting JavaScript, the generated map, all 11 motion states, match rules, mouse input, combat effects and a simulated four-player room.
+
+`test:native` runs an offscreen solo sequence with a graphics adapter. It checks HUD input, locomotion, jump and landing, sampled animation, and projectile activation, flight and return to the pool. Each successful run writes a log, per-frame samples, a final capture and a result under `tmp/docs-artifacts/tps-arena-native-*`. Use `--out` to select a new directory. For the source project, run `npm run test:native -- --player ../../target/release/me-player.exe --project .` inside `demos/godot-tps-demo`. The test runs on a temporary copy.
 
 ## Submodule Usage (from MEgine)
 
