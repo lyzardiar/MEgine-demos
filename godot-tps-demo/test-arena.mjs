@@ -278,6 +278,40 @@ function mountHud() {
   };
 }
 
+test('solo timed replays return combat leases and dispose every pool', () => {
+  const { session, solo } = startSolo(4, 1);
+  const pools = [solo.bodyPool, solo.boltPool, ...solo.avatarPools];
+  const disposed = [];
+  for (const pool of pools) {
+    const dispose = pool.dispose;
+    pool.dispose = ctx => { disposed.push(pool); return dispose.call(pool, ctx); };
+  }
+  for (let round = 1; round <= 3; round++) {
+    assert.equal(solo.state.round, round);
+    assert.equal(solo.state.players.length, 5);
+    assert.ok(solo.state.players.every(player => player.hp === 100 && player.kills === 0 && player.deaths === 0));
+    assert.equal(solo.bodyPool.activeCount, 5);
+    assert.equal(solo.avatarPools.reduce((count, pool) => count + pool.activeCount, 0), 5);
+    solo.keysPressed = ['F'];
+    session.step();
+    session.until(() => solo.state.phase === 'results', 61, `Round ${round} did not reach results`);
+    assert.equal(solo.state.standings.length, 5);
+    assert.equal(solo.bodyPool.activeCount, 0);
+    assert.equal(solo.boltPool.activeCount, 0);
+    assert.deepEqual(solo.avatarPools.map(pool => pool.activeCount), [1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    if (round === 3) break;
+    solo.state.command = 'start';
+    session.step();
+  }
+  solo.state.command = 'leave';
+  session.step();
+  assert.equal(solo.state.phase, 'menu');
+  assert.equal(solo.state.players.length, 0);
+  solo.destroy();
+  assert.equal(disposed.length, pools.length);
+  assert.ok(pools.every(pool => disposed.includes(pool) && pool.activeCount === 0));
+});
+
 test('start waits for the dynamic roster to finish warming', () => {
   const solo = simulation().add({ bots: 1, command: 'start' }, { warmFrames: 3 });
   for (let i = 0; i < 2; i++) {

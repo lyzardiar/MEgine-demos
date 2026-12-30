@@ -572,6 +572,8 @@ export interface ScriptHostApi {
   resetAnimatorTrigger(target: EntityId | null, name: string): void;
   /** Set the 2D Animator override weight for the next animation step. Finite values are clamped to [0, 1]. */
   setAnimatorOverrideWeight(target: EntityId | null, weight: number): void;
+  /** Set the live 3D Animator layer weight from the next fixed step. The index is zero-based in the authored Layers list. Finite weights are clamped to [0, 1]. Missing or unbound layers are ignored. */
+  setAnimatorLayerWeight3D(target: EntityId | null, layerIndex: number, weight: number): void;
   setAnimationPaused(target: EntityId | null, paused: boolean): void;
   /** Restart the target's current animation driver when this callback commits. */
   replayAnimation(target?: EntityId | null): void;
@@ -1204,4 +1206,4 @@ export interface SpriteRenderer {
   light_mode: Record<string, unknown>; // offset=112B size=1B
   normal_scale: number; // offset=84B size=4B
 }
-// MEngine SDK SHA-256: ed97fa5646bcd110857eb1a184b057ab64a4d4764c69a6b300d428f276864db3
+// MEngine SDK SHA-256: d79bdd2af5e8083c95e706bc85db3151e50cbd5ed9855ed22989ba10e4089300

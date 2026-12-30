@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && node generate-arena-map.mjs --check && node test-player-motion.mjs && node --test test-arena.mjs",
+    "test": "npm run typecheck && node generate-arena-map.mjs --check && node test-player-motion.mjs && node --test test-arena.mjs test-native-soak.test.mjs test-native-counters.test.mjs",
     "test:native": "node test-native.mjs",
     "build:windows": "node build-arena.mjs"
   },

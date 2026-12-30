@@ -3,6 +3,8 @@ import { closeSync, cpSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFil
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { checkSoakLog, makeSoakReplay, parseSoakSamples, require, soakMaxRounds, validateSoakRows } from './test-native-soak.mjs';
+import { counterFrames, validateCounterSamples } from './test-native-counters.mjs';
 
 const scene = 'assets/scenes/Main.mscene.ron';
 const evidenceRoot = fileURLToPath(new URL('../../tmp/docs-artifacts/', import.meta.url));
@@ -53,10 +55,6 @@ function soloReplay() {
 }
 
 const replay = soloReplay();
-
-function require(condition, message) {
-    if (!condition) throw new Error(message);
-}
 
 const position = node => node?.transform?.position;
 const validPosition = point => Array.isArray(point) && point.length === 3 && point.every(Number.isFinite);
@@ -162,20 +160,23 @@ function freshOutput(path, project) {
     return out;
 }
 
-function runNative(player, project, out) {
+function runNative(player, project, out, soak, counters) {
     const work = mkdtempSync(join(out, 'replay-'));
     const final = join(out, 'final.png');
     const log = join(out, 'player.log');
-    const input = join(work, 'solo.ron');
+    const input = join(work, soak ? 'soak.ron' : 'solo.ron');
     const control = join(work, 'control.json');
     const samples = join(out, 'samples.jsonl');
     const target = (key, name, fields) => ({ key, name, min_matches: 0, max_matches: 64, ...fields });
     const targets = [target('avatars', 'Avatar', { transform: true }), target('yaw', 'AvatarYaw'),
         target('models', 'PlayerModel', { animation: true, parameters: ['Motion'] }), target('bolts', 'Bolt', { transform: true })];
+    const checkpoints = counters ? counterFrames(soak) : undefined;
+    const processTimeout = soak?.timeout ?? timeout;
     try {
-        writeFileSync(input, replay.script, 'utf8');
+        writeFileSync(input, soak?.script ?? replay.script, 'utf8');
         writeFileSync(control, JSON.stringify({ schema: 1, timeout_ms: timeout, samples: 'sample-plan.json' }));
-        writeFileSync(join(work, 'sample-plan.json'), JSON.stringify({ output: '../samples.jsonl', ranges: [{ first: replay.match, last: replay.last }], targets }));
+        writeFileSync(join(work, 'sample-plan.json'), JSON.stringify({ output: '../samples.jsonl', ranges: soak?.ranges ?? [{ first: replay.match, last: replay.last }], targets: soak?.targets ?? targets,
+            counter_frames: checkpoints?.map(({ frame }) => frame) }));
         const args = ['--headless-capture', final, '--width', '960', '--height', '540', '--frames', '0', '--canvas-event-script', input, '--canvas-replay-control', control,
             '--input-overrides', join(work, 'input-overrides.ron')];
         let cwd = out;
@@ -191,17 +192,25 @@ function runNative(player, project, out) {
         const fd = openSync(log, 'wx');
         let run;
         try {
-            run = spawnSync(player, args, { cwd, windowsHide: true, timeout, killSignal: 'SIGKILL', stdio: ['ignore', fd, fd] });
+            run = spawnSync(player, args, { cwd, windowsHide: true, timeout: processTimeout, killSignal: 'SIGKILL', stdio: ['ignore', fd, fd],
+                env: soak ? { ...process.env, RUST_LOG: 'warn,me_player=info' } : process.env });
         } finally {
             closeSync(fd);
         }
-        if (run.error?.code === 'ETIMEDOUT') throw new Error(`Player timed out after ${timeout / 1_000} s. Log: ${log}`);
+        if (run.error?.code === 'ETIMEDOUT') throw new Error(`Player timed out after ${processTimeout / 1_000} s. Log: ${log}`);
         if (run.error) throw new Error(`Could not run Player (${run.error.message}). Log: ${log}`);
         require(run.status === 0, `Player exited with ${run.status ?? run.signal}. Log: ${log}`);
         const png = readFileSync(final);
         require(png.length >= 24 && png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) && png.toString('ascii', 12, 16) === 'IHDR' && png.readUInt32BE(16) === 960 && png.readUInt32BE(20) === 540, 'Expected a 960×540 Player capture');
-        const result = validateSamples(readFileSync(samples, 'utf8'));
+        if (soak) checkSoakLog(readFileSync(log, 'utf8'));
+        const text = readFileSync(samples, 'utf8');
+        const rows = soak ? parseSoakSamples(text) : undefined;
+        const exit = checkpoints ? rows.pop() : undefined;
+        if (checkpoints) require(exit?.kind === 'exit', 'Missing replay exit counters');
+        const result = soak ? { ...validateSoakRows(rows, soak), player_exit: run.status, logged_script_errors: 0 } : validateSamples(text);
+        if (checkpoints) result.counters = validateCounterSamples(rows, exit, checkpoints);
         writeFileSync(join(out, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
+        require(result.counters?.status !== 'incomplete', `Player counters have ${result.counters?.missing.length} unavailable readings. See result.json in ${out}`);
         return result;
     } finally {
         rmSync(work, { recursive: true, force: true, maxRetries: 3 });
@@ -209,10 +218,12 @@ function runNative(player, project, out) {
 }
 
 function main() {
-    const { values } = parseArgs({ options: { player: { type: 'string' }, project: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean' } } });
-    const usage = 'npm run test:native -- --player <exe> [--project <source>] [--out <new-directory>]';
+    const { values } = parseArgs({ options: { player: { type: 'string' }, project: { type: 'string' }, out: { type: 'string' }, rounds: { type: 'string' }, counters: { type: 'boolean' }, help: { type: 'boolean' } } });
+    const usage = `npm run test:native -- --player <exe> [--project <source>] [--out <new-directory>] [--rounds <2-${soakMaxRounds}> [--counters]]`;
     if (values.help) return console.log(usage);
     require(values.player, usage);
+    const soak = values.rounds === undefined ? undefined : makeSoakReplay(values.rounds);
+    require(!values.counters || soak, '--counters requires --rounds');
     const player = realpathSync(resolve(values.player));
     require(statSync(player).isFile(), `Expected a Player executable at ${player}`);
     const project = values.project ? realpathSync(resolve(values.project)) : undefined;
@@ -221,7 +232,7 @@ function main() {
     if (project) require(statSync(join(project, scene), { throwIfNoEntry: false })?.isFile(), `Source scene missing: ${join(project, scene)}`);
     const out = freshOutput(values.out, project);
     console.log(`Native TPS evidence: ${out}`);
-    const result = runNative(player, project, out);
+    const result = runNative(player, project, out, soak, values.counters);
     console.log(`Native TPS passed: ${JSON.stringify(result)}`);
 }
 
