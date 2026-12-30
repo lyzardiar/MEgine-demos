@@ -1,11 +1,36 @@
 // Run with Node.js 22.18+ or 24+. The game scripts run with an in-memory scene and LAN.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import ts from 'typescript';
 import { ArenaRuntime } from './assets/Scripts/match/ArenaRuntime.ts';
 import { fakePool, fakeScene } from './test-runtime-fixture.mjs';
-import hud from './assets/Scripts/TpsHud.ts';
 import forklift from './assets/Scripts/TpsForkliftOrbit.ts';
 import { Arena, currentArena } from './assets/Scripts/match/Arena.ts';
+
+const hudUrl = new URL('./assets/Scripts/TpsHud.ts', import.meta.url);
+const hudSource = readFileSync(hudUrl, 'utf8');
+const sdk = 'data:text/javascript,' + encodeURIComponent(
+  'export class Behaviour {} export class Text {} export class Image {} export class Button {} export function component() {} export function serializeField() {}',
+);
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    return specifier === '@mengine/sdk' ? { url: sdk, shortCircuit: true } : next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url !== hudUrl.href) return next(url, context);
+    const { outputText } = ts.transpileModule(hudSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true } });
+    return { format: 'module', source: outputText, shortCircuit: true };
+  },
+});
+const { default: TpsHud } = await import(hudUrl.href);
+hooks.deregister();
+const widgetTypes = await import(sdk);
+const hudTypes = new Map([...hudSource.matchAll(/@serializeField (\w+): (Text|Image|Button) \| null/g)].map(match => [match[1], widgetTypes[match[2]]]));
+const sceneSource = readFileSync(new URL('./assets/scenes/Main.mscene.ron', import.meta.url), 'utf8');
+const hudFields = sceneSource.match(/TpsHud\.ts", fields: \[([\s\S]*?)\]\)\]/)[1];
+const sceneNames = new Map([...sceneSource.matchAll(/\(stable_id: (\d+), name: "([^"]+)"/g)].map(match => [+match[1], match[2]]));
 
 const STEP = 0.05;
 const ADDRESS = '127.0.0.1';
@@ -205,20 +230,47 @@ function startMatch(session, host, guest) {
 }
 
 function mountHud() {
-  const panel = Object.create(hud);
-  const text = new Map();
+  const panel = new TpsHud();
+  const nodes = new Map();
+  const live = id => {
+    const node = nodes.get(id.lo);
+    return node?.id.hi === id.hi ? node : null;
+  };
+  const fieldEntity = lo => {
+    const id = { lo, hi: 0 };
+    nodes.set(lo, { id, name: sceneNames.get(lo) });
+    return id;
+  };
+  for (const [, field, kind, value] of hudFields.matchAll(/\(name: "(\w+)", value: (EntityRef|EntityList)\(([^\r\n]+)\)\),/g)) {
+    const ids = [...value.matchAll(/Entity\((\d+)\)/g)].map(match => fieldEntity(+match[1]));
+    if (kind === 'EntityList') {
+      panel[field] = ids;
+      continue;
+    }
+    const entity = ids[0];
+    const Type = hudTypes.get(field);
+    panel[field] = Type ? Object.assign(new Type(), {
+      gameObject: { entity, getComponent(requested) {
+        const component = live(entity)?.component;
+        return component instanceof requested ? component : null;
+      } },
+    }) : entity;
+    if (Type) nodes.get(entity.lo).component = panel[field];
+  }
   const ctx = {
-    entity: 'TpsHudCanvas',
-    findEntityByName: name => name,
-    setText: (name, value) => text.set(name, value),
+    entity: { lo: 61, hi: 0 },
+    getNodeInfo: live,
+    findEntityByName() { assert.fail('HUD must update its serialized targets'); },
+    setText: (id, text) => Object.assign(live(id), { text }),
+    setActive: (id, active) => Object.assign(live(id), { active }),
+    setImageColor: (id, color) => Object.assign(live(id), { color }),
     getInput: () => ({ keysDown: [], keysPressed: [] }),
-    setActive() {}, setCanvasFocus() {}, setImageColor() {}, setButtonInteractable() {}, setImageFillAmount() {},
+    setCanvasFocus() {},
     consumeCanvasInput() { this.consumed++; },
     consumed: 0,
   };
-  panel.onAwake(ctx);
   return {
-    text, ctx, panel,
+    nodes, ctx, panel,
     action(command) {
       panel.onCanvasAction(ctx, command);
       panel.onUpdate(ctx, STEP);
@@ -348,13 +400,52 @@ test('full bolt pool keeps the current projectile and cleans up all leases', () 
 
 test('the HUD starts the controller with the selected bots and time limit', () => {
   const solo = simulation().add();
-  const { action, text } = mountHud();
+  const { action, panel } = mountHud();
   for (const command of ['moreBots', 'rule1', 'start']) action(command);
-  assert.equal(text.get('TpsBots'), '5');
+  assert.equal(panel.bots.text, '5');
   solo.update();
   assert.equal(solo.state.phase, 'playing');
   assert.equal(solo.state.players.length, 6);
   assert.equal(solo.state.remaining, 60 - STEP);
+});
+
+test('HUD Text, Image, Button and list updates follow stable bindings through renames, duplicates and invalid targets', () => {
+  const solo = simulation().add();
+  const { action, ctx, nodes, panel } = mountHud();
+  const title = nodes.get(panel.title.gameObject.entity.lo);
+  const originalName = { id: { lo: 90000, hi: 0 }, name: title.name };
+  title.name = 'Renamed lobby title';
+  const duplicate = { id: { lo: 90001, hi: 0 }, name: title.name };
+  nodes.set(originalName.id.lo, originalName);
+  nodes.set(duplicate.id.lo, duplicate);
+  panel.onUpdate(ctx, STEP);
+  assert.equal(panel.title.text, '反应堆竞技场');
+  assert.equal(originalName.text, undefined);
+  assert.equal(duplicate.text, undefined);
+  assert.equal(panel.moreBots.interactable, true);
+  const moreBots = nodes.get(panel.moreBots.gameObject.entity.lo);
+  moreBots.component = null;
+  solo.state.bots = 8;
+  panel.onUpdate(ctx, STEP);
+  assert.equal(panel.moreBots.interactable, true, 'Skip the removed Button');
+  moreBots.component = panel.moreBots;
+  panel.onUpdate(ctx, STEP);
+  assert.equal(panel.moreBots.interactable, false, 'Retry when the component returns');
+
+  const first = panel.crosshair[0];
+  const last = panel.crosshair[2];
+  panel.crosshair[1] = null;
+  const replacement = { id: { lo: first.lo, hi: first.hi + 1 }, name: nodes.get(first.lo).name };
+  nodes.set(first.lo, replacement);
+  action('start');
+  solo.update();
+  panel.onUpdate(ctx, STEP);
+  assert.equal(panel.health.text, '生命值  100');
+  assert.equal(panel.healthFill.fillAmount, 1);
+  assert.deepEqual(panel.healthFill.color, [0.24, 0.88, 0.91, 1]);
+  assert.equal(replacement.active, undefined, 'Skip a recycled entity with the same name and different generation');
+  assert.equal(nodes.get(last.lo).active, true, 'A missing list item does not shift later entries');
+  assert.deepEqual(nodes.get(last.lo).color, [1, 1, 1, 0.85]);
 });
 
 test('the HUD consumes a Canvas key once and requires two distinct Escape presses to leave', () => {

@@ -340,12 +340,13 @@ async function validateScripts(contents, blocks, avatar) {
     const module = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
     const imports = module.statements.map(runtimeSpecifier).filter(specifier => specifier !== undefined);
     rejectLegacyDynamicImports(module, path);
-    return [path, { imports, guid: guid(meta.match(/\bguid:\s*\(\(([\d,\s]+)\)\)/)?.[1], path) }];
+    return [path, { imports, module, guid: guid(meta.match(/\bguid:\s*\(\(([\d,\s]+)\)\)/)?.[1], path) }];
   })));
   assert.equal(new Set([...scripts.values()].map(script => script.guid)).size, scripts.size, 'Repeated script GUID');
 
   const bindings = [[1, 'TpsPlayerController'], [45, 'TpsForkliftOrbit'], [61, 'TpsHud']];
   const entities = new Map(blocks.map(match => [+match[1], match[0]]));
+  validateHud(entities, scripts.get(prefix + 'TpsHud.ts')?.module);
   const prefabRoot = [...avatar.matchAll(entityPattern)].find(match => match[2] === 'Avatar');
   const slotPattern = /\(\s*slot_id:\s*1,\s*enabled:\s*true,\s*script_guid:\s*Some\(\(\(([\d,\s]+)\)\)\),\s*script_path:\s*"([^"]+)"/;
   assert.equal((contents.match(/\bscript_path:/g) ?? []).length, bindings.length, 'Unexpected number of scene script slots');
@@ -375,6 +376,43 @@ async function validateScripts(contents, blocks, avatar) {
   console.log('TPS scripts:', scripts.size, 'TypeScript assets;', bindings.length, 'scene bindings;', 1, 'Prefab binding;', scripts.size - bindings.length - 1, 'runtime dependencies');
 }
 
+function validateHud(entities, module) {
+  const hud = entities.get(61);
+  const fields = [...hud.matchAll(/\(name: "(\w+)", value: (EntityRef|EntityList)\(([^\r\n]+)\)\),/g)];
+  const componentKinds = { Text: 'ui_text', Button: 'ui_button', Image: 'ui_image' };
+  const listKinds = {
+    legacyHud: [4], matchPanels: [5], crosshair: [3, 'Image'], roles: [3, 'Image'], rules: [5, 'Image'],
+    seatPanels: [4, 'Image'], seatTexts: [4, 'Text'], rankRows: [9, 'Image'], rankPlaces: [9, 'Text'],
+    rankNames: [9, 'Text'], rankKills: [9, 'Text'], rankDeaths: [9, 'Text'],
+  };
+  const hudClass = module?.statements.find(statement => ts.isClassDeclaration(statement) && statement.name?.text === 'TpsHud');
+  const declarations = hudClass?.members.filter(member => ts.getDecorators(member)?.some(decorator => decorator.expression.getText(module) === 'serializeField'));
+  assert.deepEqual(fields.map(field => field[1]), declarations?.map(field => field.name.getText(module)), 'HUD fields differ from the script schema');
+
+  const bound = new Set();
+  for (const [[, field, kind, value], declaration] of fields.map((field, index) => [field, declarations[index]])) {
+    const type = declaration.type.getText(module);
+    const list = listKinds[field];
+    const ids = [...value.matchAll(/Entity\((\d+)\)/g)].map(match => +match[1]);
+    assert.equal(kind, list ? 'EntityList' : 'EntityRef', 'Wrong binding kind for ' + field);
+    assert.equal(ids.length, list?.[0] ?? 1, 'Wrong binding length for ' + field);
+    assert.equal(value, list ? '[' + ids.map(id => 'Entity(' + id + ')').join(', ') + ']' : 'Entity(' + ids[0] + ')', 'Invalid binding for ' + field);
+    const widget = componentKinds[list?.[1] ?? type.split(' | ')[0]];
+    for (const id of ids) {
+      assert.ok(!bound.has(id), 'Repeated HUD target ' + id);
+      bound.add(id);
+      if (widget) assert.ok(entities.get(id)?.includes(widget + ': Some('), 'Missing ' + widget + ' on HUD target ' + id);
+      const visited = new Set();
+      let parent = id;
+      while (parent && parent !== 61 && !visited.has(parent)) {
+        visited.add(parent);
+        parent = Number(entities.get(parent)?.match(/parent_id: Some\((\d+)\)/)?.[1]);
+      }
+      assert.equal(parent, 61, 'HUD target is outside the bound Canvas: ' + id);
+    }
+  }
+}
+
 async function validate(contents) {
   const blocks = [...contents.matchAll(entityPattern)];
   const controller = blocks.find(match => match[2] === 'PlayerRoot')?.[0];
@@ -384,11 +422,15 @@ async function validate(contents) {
     assert.match(meta, /schema_version: 2,/);
     assert.match(meta, /importer: Prefab,/);
     const guid = meta.match(/guid: (\(\([\d, ]+\)\))/)?.[1];
-    assert.ok(guid && controller?.includes('AssetRef(guid: Some(' + guid + '), path: "' + path + '")'), 'Invalid scene Prefab reference ' + path);
-    return [name, { source, guid }];
+    assert.ok(guid, 'Missing Prefab GUID ' + path);
+    const reference = 'guid: Some(' + guid + '), path: "' + path + '"';
+    if (name === 'CharacterBody' || name === 'Bolt') assert.ok(controller?.includes('AssetRef(' + reference + ')'), 'Invalid scene Prefab reference ' + path);
+    return [name, { source, guid, reference }];
   })));
   assert.equal(new Set([...prefabs.values()].map(prefab => prefab.guid)).size, prefabs.size, 'Repeated Prefab GUID');
-  assert.equal((controller.match(/value: AssetRef/g) ?? []).length, prefabs.size, 'Unexpected scene Prefab reference');
+  assert.equal((controller.match(/value: AssetRef/g) ?? []).length, 2, 'Unexpected scalar scene Prefab reference');
+  const avatarList = controller.match(/name: "avatars", value: AssetList\(\[([\s\S]*?)\]\)/)?.[1];
+  assert.deepEqual(avatarList?.trim().split(/\r?\n/).map(line => line.trim()), ['Avatar', ...avatarColors.map(color => 'Avatar' + color)].map(name => '(' + prefabs.get(name).reference + '),'), 'Wrong order or GUID in the avatar list');
   for (const [name, id] of [['camera', 8], ['jumpSound', 6], ['hitSound', 7], ['shootSound', 5], ['muzzleLight', 3], ['impactFx', 60]]) {
     assert.ok(controller.includes('(name: "' + name + '", value: EntityRef(Entity(' + id + ')))') && blocks.some(match => +match[1] === id), 'Invalid scene entity reference ' + name);
   }

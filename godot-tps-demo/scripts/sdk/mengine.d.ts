@@ -507,6 +507,8 @@ export interface ScriptHostApi {
   setCollisionMask3D(target: EntityId | null, mask: number): void;
   /** Check attachment even when the controller is disabled or has no completed movement. */
   hasCharacterController3D(target?: EntityId | null): boolean;
+  /** Check whether the target currently has a native component attached. */
+  hasNativeComponent(target: EntityId | null, kind: ScriptNativeComponentType): boolean;
   /** Native. Stage world-space displacement for an enabled kinematic character. Requests add up before the next fixed step. */
   moveCharacter3D(target: EntityId | null, displacement: Readonly<ScriptVec3>): void;
   /** Native. Read the translation and grounding from the last fixed step. Omit the target for the callback owner. */
@@ -823,7 +825,7 @@ export interface ScriptContext extends ScriptHostApi {
   readonly slotId: number;
   readonly time: Readonly<{dt: number; fixedDt: number; elapsed: number; frame: number}>;
 }
-export interface ScriptFieldTypes {
+interface ScalarScriptFieldTypes {
   bool: boolean;
   i32: number;
   f32: number;
@@ -834,8 +836,12 @@ export interface ScriptFieldTypes {
   entity: EntityId | null;
   asset: ScriptAssetRef | null;
 }
-type ScriptFieldDefaults = Omit<ScriptFieldTypes, "entity" | "asset"> & {
+type ScriptListFieldTypes = {[K in keyof ScalarScriptFieldTypes as `${K}[]`]: readonly ScalarScriptFieldTypes[K][]};
+export interface ScriptFieldTypes extends ScalarScriptFieldTypes, ScriptListFieldTypes {}
+type ScriptFieldDefaults = Omit<ScriptFieldTypes, "entity" | "asset" | "entity[]" | "asset[]"> & {
   entity: number | null;
+  "entity[]": readonly (number | null)[];
+  "asset[]": readonly (Partial<ScriptAssetRef> | null)[];
 };
 type TypedAssetFieldDefault = {guid: string; path?: string} | {guid?: null; path?: ""} | null;
 type ValueFieldSchema =
@@ -843,7 +849,7 @@ type ValueFieldSchema =
   | {type: "asset"; default?: Partial<ScriptAssetRef> | null; dataSchema?: never; componentType?: never}
   | {type: "asset"; dataSchema: string; default?: TypedAssetFieldDefault; componentType?: never};
 export type ScriptFieldSchema = ValueFieldSchema
-  | {type: "entity"; componentType: "CharacterController3D"; default?: null; dataSchema?: never};
+  | {type: "entity"; componentType: ScriptNativeComponentType; default?: null; dataSchema?: never};
 interface BehaviourHooks {
   onAwake?(ctx: ScriptContext): void;
   onEnable?(ctx: ScriptContext): void;
@@ -950,7 +956,8 @@ export interface DropZoneState {
   readonly dropCount: number;
 }
 
-type ComponentInstance = Component | Transform | CharacterController3D;
+export type ScriptNativeComponentType = "CharacterController3D" | "Text" | "Image" | "Button" | "AudioSource" | "Animator" | "Camera" | "Rigidbody3D" | "Light" | "ParticleSystem3D" | "MeshRenderer" | "Canvas";
+type ComponentInstance = Component | Transform | NativeComponent<ScriptNativeComponentType>;
 export type ComponentConstructor<T extends ComponentInstance = ComponentInstance> = abstract new (...args: never[]) => T;
 
 export declare class Transform {
@@ -962,13 +969,35 @@ export declare class Transform {
   scale: ScriptVec3;
 }
 
-export declare abstract class CharacterController3D {
+declare abstract class NativeComponent<K extends ScriptNativeComponentType> {
+  private readonly componentKind: K;
   readonly gameObject: GameObject;
+}
+
+export declare abstract class CharacterController3D extends NativeComponent<"CharacterController3D"> {
   /** Stage a world-space displacement in the current callback. */
   move(displacement: Readonly<ScriptVec3>): void;
   /** Read the most recently completed fixed step, or null before a result is available. */
   getMovement(): ScriptCharacterMovement3D | null;
 }
+export declare abstract class Text extends NativeComponent<"Text"> {
+  set text(value: string);
+}
+export declare abstract class Image extends NativeComponent<"Image"> {
+  set fillAmount(value: number);
+  set color(value: ScriptRgba);
+}
+export declare abstract class Button extends NativeComponent<"Button"> {
+  set interactable(value: boolean);
+}
+export declare abstract class AudioSource extends NativeComponent<"AudioSource"> {}
+export declare abstract class Animator extends NativeComponent<"Animator"> {}
+export declare abstract class Camera extends NativeComponent<"Camera"> {}
+export declare abstract class Rigidbody3D extends NativeComponent<"Rigidbody3D"> {}
+export declare abstract class Light extends NativeComponent<"Light"> {}
+export declare abstract class ParticleSystem3D extends NativeComponent<"ParticleSystem3D"> {}
+export declare abstract class MeshRenderer extends NativeComponent<"MeshRenderer"> {}
+export declare abstract class Canvas extends NativeComponent<"Canvas"> {}
 
 export declare class GameObject {
   private constructor();
@@ -1033,12 +1062,12 @@ export declare class PrefabPool {
 type BehaviourClass<T extends Behaviour> = new () => T;
 type BehaviourClassDecorator = <T extends Behaviour>(value: BehaviourClass<T>, context: ClassDecoratorContext<BehaviourClass<T>>) => void;
 type BehaviourFieldDecorator<Field> = <This extends Behaviour, Value extends Field | undefined>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
-type SerializableField = ScriptFieldTypes[keyof ScriptFieldTypes] | CharacterController3D;
+type SerializableField = ScriptFieldTypes[keyof ScriptFieldTypes] | NativeComponent<ScriptNativeComponentType>;
 
 /** Mark the default TypeScript export as an MEngine component. */
 export declare const component: BehaviourClassDecorator & (() => BehaviourClassDecorator);
 
-/** Expose an instance field to the Inspector. A default initializer must be a literal. A controller reference accepts only null as its default. An assigned typed asset needs a GUID. */
+/** Expose an instance field to the Inspector. Defaults must be literals. Lists hold up to 256 elements. A native component field accepts only null as its default. An assigned typed asset needs a GUID. */
 export declare const serializeField: BehaviourFieldDecorator<SerializableField>
   & (() => BehaviourFieldDecorator<SerializableField>)
   & (<K extends keyof ScriptFieldTypes>(kind: K) => BehaviourFieldDecorator<ScriptFieldTypes[K]>)
@@ -1175,4 +1204,4 @@ export interface SpriteRenderer {
   light_mode: Record<string, unknown>; // offset=112B size=1B
   normal_scale: number; // offset=84B size=4B
 }
-// MEngine SDK SHA-256: 2c258f19c2ab4017d21af749bec42f2702004d695eba7ce46b525658e72d587a
+// MEngine SDK SHA-256: ed97fa5646bcd110857eb1a184b057ab64a4d4764c69a6b300d428f276864db3
