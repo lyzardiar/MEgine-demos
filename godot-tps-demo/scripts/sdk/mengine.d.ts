@@ -838,10 +838,12 @@ type ScriptFieldDefaults = Omit<ScriptFieldTypes, "entity" | "asset"> & {
   entity: number | null;
 };
 type TypedAssetFieldDefault = {guid: string; path?: string} | {guid?: null; path?: ""} | null;
-export type ScriptFieldSchema =
-  | {[K in keyof ScriptFieldDefaults]: {type: K; default?: ScriptFieldDefaults[K]; dataSchema?: never}}[keyof ScriptFieldDefaults]
-  | {type: "asset"; default?: Partial<ScriptAssetRef> | null; dataSchema?: never}
-  | {type: "asset"; dataSchema: string; default?: TypedAssetFieldDefault};
+type ValueFieldSchema =
+  | {[K in keyof ScriptFieldDefaults]: {type: K; default?: ScriptFieldDefaults[K]; dataSchema?: never; componentType?: never}}[keyof ScriptFieldDefaults]
+  | {type: "asset"; default?: Partial<ScriptAssetRef> | null; dataSchema?: never; componentType?: never}
+  | {type: "asset"; dataSchema: string; default?: TypedAssetFieldDefault; componentType?: never};
+export type ScriptFieldSchema = ValueFieldSchema
+  | {type: "entity"; componentType: "CharacterController3D"; default?: null; dataSchema?: never};
 interface BehaviourHooks {
   onAwake?(ctx: ScriptContext): void;
   onEnable?(ctx: ScriptContext): void;
@@ -880,7 +882,7 @@ interface BehaviourHooks {
   onDestroy?(ctx: ScriptContext): void;
 }
 
-export type BehaviourModule<F extends Record<string, ScriptFieldSchema> = Record<string, ScriptFieldSchema>> = BehaviourHooks & {
+export type BehaviourModule<F extends Record<string, ValueFieldSchema> = Record<string, ValueFieldSchema>> = BehaviourHooks & {
   fields?: F;
   /** Own runtime data properties eligible for migration during Editor Play reload. */
   reloadState?: Record<string, "boolean" | "number" | "string">;
@@ -1031,15 +1033,27 @@ export declare class PrefabPool {
 type BehaviourClass<T extends Behaviour> = new () => T;
 type BehaviourClassDecorator = <T extends Behaviour>(value: BehaviourClass<T>, context: ClassDecoratorContext<BehaviourClass<T>>) => void;
 type BehaviourFieldDecorator<Field> = <This extends Behaviour, Value extends Field | undefined>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+type SerializableField = ScriptFieldTypes[keyof ScriptFieldTypes] | CharacterController3D;
 
 /** Mark the default TypeScript export as an MEngine component. */
 export declare const component: BehaviourClassDecorator & (() => BehaviourClassDecorator);
 
-/** Expose an instance field to the Inspector. A default initializer must be a literal. An assigned typed asset needs a GUID. */
-export declare const serializeField: BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>
-  & (() => BehaviourFieldDecorator<ScriptFieldTypes[keyof ScriptFieldTypes]>)
+/** Expose an instance field to the Inspector. A default initializer must be a literal. A controller reference accepts only null as its default. An assigned typed asset needs a GUID. */
+export declare const serializeField: BehaviourFieldDecorator<SerializableField>
+  & (() => BehaviourFieldDecorator<SerializableField>)
   & (<K extends keyof ScriptFieldTypes>(kind: K) => BehaviourFieldDecorator<ScriptFieldTypes[K]>)
   & ((kind: "asset", dataSchema: string) => BehaviourFieldDecorator<ScriptAssetRef | TypedAssetFieldDefault>);
+
+// TypeUuid: 139857520911092336339421866014728184864 | schema v1 | size=24B align=4B pod=false
+export interface NavAgent3D {
+  enabled: boolean; // offset=20B size=1B
+  speed: number; // offset=0B size=4B
+  acceleration: number; // offset=4B size=4B
+  angular_speed_deg: number; // offset=8B size=4B
+  stopping_distance: number; // offset=12B size=4B
+  auto_braking: boolean; // offset=21B size=1B
+  base_offset: number; // offset=16B size=4B
+}
 
 // TypeUuid: 126710003879706243768013554754860987519 | schema v1 | size=48B align=4B pod=true
 export interface LocalTransform {
@@ -1116,3 +1130,49 @@ export interface RigidBody3D {
   ccd_enabled: boolean; // offset=41B size=1B
   can_sleep: boolean; // offset=42B size=1B
 }
+
+// TypeUuid: 19959245006550398850789301472239567395 | schema v1 | size=64B align=8B pod=false
+export interface Light2D {
+  enabled: boolean; // offset=60B size=1B
+  kind: Record<string, unknown>; // offset=61B size=1B
+  color: [number, number, number]; // offset=24B size=12B
+  intensity: number; // offset=36B size=4B
+  target_sorting_layers: Record<string, unknown>; // offset=0B size=24B
+  inner_radius: number; // offset=40B size=4B
+  outer_radius: number; // offset=44B size=4B
+  falloff_exponent: number; // offset=48B size=4B
+  shadows_enabled: boolean; // offset=62B size=1B
+  shadow_strength: number; // offset=52B size=4B
+  height: number; // offset=56B size=4B
+}
+
+// TypeUuid: 232260731886392623166417575367831942513 | schema v1 | size=1B align=1B pod=false
+export interface Light2DKind {
+}
+
+// TypeUuid: 173082388107347741324948313852900105244 | schema v1 | size=1B align=1B pod=false
+export interface LightMode2D {
+}
+
+// TypeUuid: 242728354495431285464325578200673577621 | schema v1 | size=56B align=8B pod=false
+export interface ShadowCaster2D {
+  enabled: boolean; // offset=48B size=1B
+  shape: Record<string, unknown>; // offset=24B size=24B
+  self_shadows: boolean; // offset=49B size=1B
+  target_sorting_layers: Record<string, unknown>; // offset=0B size=24B
+}
+
+// TypeUuid: 249878153753575446264222403845471545146 | schema v1 | size=24B align=8B pod=false
+export interface ShadowShape2D {
+}
+
+// TypeUuid: 222278526954872127561632774884452124360 | schema v1 | size=24B align=8B pod=false
+export interface SortingLayerMask2D {
+}
+
+// TypeUuid: 223853038467868822061406568774916235641 | schema v1 | size=120B align=8B pod=false
+export interface SpriteRenderer {
+  light_mode: Record<string, unknown>; // offset=112B size=1B
+  normal_scale: number; // offset=84B size=4B
+}
+// MEngine SDK SHA-256: 2c258f19c2ab4017d21af749bec42f2702004d695eba7ce46b525658e72d587a
