@@ -61,22 +61,27 @@ export function fakeScene() {
       active.set(id.lo, enabled);
       if (!enabled) results.delete(id.lo);
     },
-    moveCharacter3D(id, displacement) {
-      assert.ok(visible(id), 'Only a borrowed body can move');
-      assert.ok(!pending.has(id.lo), 'One movement command per body and fixed step');
-      trace.push(['move', id.lo]);
-      pending.set(id.lo, { id, displacement });
-      return true;
-    },
-    getCharacterMovement3D(id) {
-      trace.push(['ground', id.lo]);
-      return results.get(id.lo) ?? null;
-    },
   };
   return {
     ctx,
     id: byName,
     trace,
+    resolveController(id) {
+      assert.ok(visible(id), 'Resolve a controller only for a borrowed body');
+      return {
+        gameObject: { entity: Object.freeze({ ...id }) },
+        move(displacement) {
+          assert.ok(visible(id), 'Only a borrowed body can move');
+          assert.ok(!pending.has(id.lo), 'One movement command per body and fixed step');
+          trace.push(['move', id.lo]);
+          pending.set(id.lo, { id, displacement });
+        },
+        getMovement() {
+          trace.push(['ground', id.lo]);
+          return results.get(id.lo) ?? null;
+        },
+      };
+    },
     transform: name => transform(ids.get(name)),
     visible: name => visible(ids.get(name)),
     avatars(warmFrames = 0) {

@@ -1,4 +1,4 @@
-import type { EntityId, ScriptContext, ScriptLanTransport } from "../../../scripts/sdk/mengine.d.ts";
+import type { CharacterController3D, EntityId, ScriptContext, ScriptLanTransport } from "../../../scripts/sdk/mengine.d.ts";
 import type { Role } from "./Rules.ts";
 import { KILL_LIMIT, SPAWN_PADS } from "./Rules.ts";
 import { LanSession } from "../network/LanSession.ts";
@@ -8,6 +8,7 @@ import { Player } from "../player/Player.ts";
 import type { Score } from "../player/Player.ts";
 
 type Phase = "menu" | "connecting" | "lobby" | "playing" | "results";
+export interface ArenaBody { lease: EntityId; controller: CharacterController3D; }
 
 function validAddress(ip: string) {
   return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split(".").every(part => Number(part) <= 255);
@@ -59,16 +60,16 @@ export class Arena {
     this.lan.sync(this, this.role === "client" ? this.local.sample() : IDLE);
   }
 
-  fixedUpdate(ctx: ScriptContext, bodies: ReadonlyMap<Player, EntityId>, dt: number) {
+  fixedUpdate(ctx: ScriptContext, bodies: ReadonlyMap<Player, ArenaBody>, dt: number) {
     if (this.phase !== "playing" || this.role === "client") return;
     this.captureInput(ctx);
-    const ready: [Player, EntityId][] = [];
+    const ready: [Player, CharacterController3D][] = [];
     for (const player of this.players) {
       const body = bodies.get(player);
-      if (body && player.hp > 0 && player.motor.read(ctx, body, player)) ready.push([player, body]);
+      if (body && player.hp > 0 && player.motor.read(ctx, body.lease, body.controller, player)) ready.push([player, body.controller]);
     }
-    for (const [player, body] of ready) {
-      const hit = player.simulate(ctx, body, this.players, dt);
+    for (const [player, controller] of ready) {
+      const hit = player.simulate(ctx, controller, this.players, dt);
       if (hit) this.damage(hit.attacker, hit.victim, hit.amount);
       if (this.phase !== "playing") break;
     }

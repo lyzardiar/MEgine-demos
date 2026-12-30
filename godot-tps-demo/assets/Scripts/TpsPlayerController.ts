@@ -1,4 +1,4 @@
-import { Behaviour, component, PrefabPool, serializeField } from "@mengine/sdk";
+import { Behaviour, CharacterController3D, component, PrefabPool, serializeField } from "@mengine/sdk";
 import type { EntityId, ScriptAssetRef, ScriptContext } from "@mengine/sdk";
 import { ArenaRuntime } from "./match/ArenaRuntime.ts";
 import { MAX_BOTS } from "./match/Rules.ts";
@@ -34,7 +34,7 @@ export default class TpsPlayerController extends Behaviour {
     this.runtime = new ArenaRuntime(globalThis.MELan, new PrefabPool(this.characterPrefab, MAX_BOTS + 1), avatars.flatMap(asset => asset ? [new PrefabPool(asset, 1)] : []), new PrefabPool(this.boltPrefab, MAX_BOTS + 1), this, id => {
       const avatar = this.gameObject.resolve(id).getComponent(TpsAvatar);
       return avatar?.pivot && avatar.model && avatar.muzzle ? { pivot: avatar.pivot, model: avatar.model, muzzle: avatar.muzzle } : null;
-    });
+    }, body => this.gameObject.resolve(body).getComponent(CharacterController3D));
   }
 
   onFixedUpdate(ctx: ScriptContext, dt: number) { this.runtime?.fixedUpdate(ctx, dt); }

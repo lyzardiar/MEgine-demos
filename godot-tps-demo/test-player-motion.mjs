@@ -207,7 +207,7 @@ function start() {
   const avatars = scene.avatars();
   const body = fakePool(ctx, [scene.id('Body0'), scene.id('Body1')]);
   const bolts = fakePool(ctx, [scene.id('Bolt0')]);
-  const runtime = new ArenaRuntime(undefined, body, avatars.pools, bolts, {}, avatars.resolve);
+  const runtime = new ArenaRuntime(undefined, body, avatars.pools, bolts, {}, avatars.resolve, scene.resolveController);
   runtime.game.bots = 1;
   runtime.game.command = 'start';
   runtime.update(ctx, 0);

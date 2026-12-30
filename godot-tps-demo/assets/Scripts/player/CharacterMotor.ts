@@ -1,4 +1,4 @@
-import type { EntityId, ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
+import type { CharacterController3D, EntityId, ScriptContext, ScriptVec3 } from "../../../scripts/sdk/mengine.d.ts";
 import type { Player } from "./Player.ts";
 import type { Controls } from "./Controls.ts";
 import { Aim, Back, Down, Forward, Jump, Left, Motion, Right, TurnLeft, TurnRight, Up } from "./Controls.ts";
@@ -25,13 +25,13 @@ export class CharacterMotor {
     this.teleported = true;
   }
 
-  read(ctx: ScriptContext, body: EntityId, p: Player) {
+  read(ctx: ScriptContext, body: EntityId, controller: CharacterController3D, p: Player) {
     if (!this.teleported) {
       this.place(ctx, body, p.pos);
       return false;
     }
     if (!this.readPose(ctx, body, p)) return false;
-    const result = ctx.getCharacterMovement3D(body);
+    const result = controller.getMovement();
     if (result) {
       this.grounded = result.grounded;
       this.blocked = this.requestedMove && Math.hypot(result.translation[0], result.translation[2]) < 0.001;
@@ -47,7 +47,7 @@ export class CharacterMotor {
     return true;
   }
 
-  move(ctx: ScriptContext, body: EntityId, p: Player, input: Controls, speed: number, dt: number) {
+  move(controller: CharacterController3D, p: Player, input: Controls, speed: number, dt: number) {
     const key = (flag: number) => (input.flags & flag) ? 1 : 0;
     p.aim = key(Aim) === 1;
     p.blend += (+p.aim - p.blend) * Math.min(1, dt * 12);
@@ -66,7 +66,7 @@ export class CharacterMotor {
       this.grounded = false;
     }
     this.velY -= 9.8 * dt;
-    ctx.moveCharacter3D(body, [(cy * this.ix - sy * this.iz) * step, this.velY * dt, (-sy * this.ix - cy * this.iz) * step]);
+    controller.move([(cy * this.ix - sy * this.iz) * step, this.velY * dt, (-sy * this.ix - cy * this.iz) * step]);
   }
 
   motion(p: Player) {

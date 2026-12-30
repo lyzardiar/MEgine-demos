@@ -86,7 +86,7 @@ function simulation(withCover = false) {
   const peers = [];
   return {
     lan,
-    add(options = {}, { warmFrames = 0, boltCount = 9 } = {}) {
+    add(options = {}, { warmFrames = 0, boltCount = 9, resolveController = (lease, scene) => scene.resolveController(lease) } = {}) {
       const api = lan.endpoint();
       const scene = fakeScene();
       const particles = [];
@@ -122,7 +122,7 @@ function simulation(withCover = false) {
       const boltPool = fakePool(ctx, Array.from({ length: boltCount }, (_, i) => scene.id('Bolt_' + i)));
       const avatars = scene.avatars(warmFrames);
       const nodes = Object.fromEntries(Object.entries({ camera: 'MainCamera', jumpSound: 'SfxJump', hitSound: 'SfxHit', shootSound: 'SfxShoot', impactFx: 'BulletImpactSparks', muzzleLight: 'MuzzleFlashLight' }).map(([property, name]) => [property, scene.id(name)]));
-      const runtime = new ArenaRuntime(api, bodyPool, avatars.pools, boltPool, nodes, avatars.resolve);
+      const runtime = new ArenaRuntime(api, bodyPool, avatars.pools, boltPool, nodes, avatars.resolve, lease => resolveController(lease, scene));
       const state = runtime.game;
       Object.assign(state, options);
       const peer = {
@@ -261,6 +261,66 @@ test('fixed simulation reads all bodies before moving and consumes a buffered in
   for (let i = 0; i < 32; i++) solo.update();
   assert.equal(p.weapon.shots, 1);
   assert.equal(p.pos[1], floor);
+});
+
+test('missing controllers return their leases and let players borrow valid bodies', () => {
+  let allMissing = true;
+  const lookups = [];
+  const solo = simulation().add({ bots: 1, command: 'start' }, {
+    resolveController(lease, scene) {
+      lookups.push(lease);
+      return allMissing || lease.lo === scene.id('CharacterBody_0').lo ? null : scene.resolveController(lease);
+    },
+  });
+  solo.update(0);
+  assert.equal(solo.state.phase, 'playing');
+  assert.equal(solo.bodyPool.activeCount, 0);
+  assert.equal(new Set(lookups.map(lease => lease.lo)).size, 9);
+  assert.equal(lookups.length, 9);
+  assert.match(solo.state.notice, /CharacterController3D/);
+  assert.equal(solo.visible('CharacterBody_0'), false);
+  assert.equal(solo.transform('CharacterBody_0'), undefined);
+
+  const firstLease = lookups[0];
+  lookups.length = 0;
+  allMissing = false;
+  solo.update(0);
+  assert.equal(solo.state.notice, '');
+  assert.equal(solo.bodyPool.activeCount, 2);
+  assert.equal(lookups.length, 3);
+  assert.equal(lookups[0].lo, firstLease.lo);
+  assert.notEqual(lookups[0], firstLease);
+  assert.equal(solo.visible('CharacterBody_0'), false);
+  assert.deepEqual(solo.transform('CharacterBody_1').position, player(solo).pos);
+  solo.update(1);
+  assert.deepEqual(solo.trace.filter(([kind]) => kind === 'move').map(([, id]) => id), lookups.slice(1).map(lease => lease.lo));
+  assert.equal(lookups.length, 3);
+
+  const previous = new Map(lookups.slice(1).map(lease => [lease.lo, lease]));
+  lookups.length = 0;
+  solo.state.command = 'restart';
+  solo.update(0);
+  assert.equal(solo.bodyPool.activeCount, 2);
+  assert.deepEqual(new Set(lookups.map(lease => lease.lo)), new Set(previous.keys()));
+  for (const lease of lookups) assert.notEqual(lease, previous.get(lease.lo));
+  solo.destroy();
+  assert.equal(solo.bodyPool.activeCount, 0);
+});
+
+test('controller lookup errors return the current and previously rejected leases', () => {
+  const failure = new Error('controller lookup failed');
+  let attempts = 0;
+  const solo = simulation().add({ bots: 0, command: 'start' }, {
+    resolveController() {
+      if (++attempts === 2) throw failure;
+      return null;
+    },
+  });
+  assert.throws(() => solo.update(0), error => error === failure);
+  assert.equal(solo.bodyPool.activeCount, 0);
+  assert.equal(solo.visible('CharacterBody_0'), false);
+  assert.equal(solo.visible('CharacterBody_1'), false);
+  solo.destroy();
 });
 
 test('full bolt pool keeps the current projectile and cleans up all leases', () => {
